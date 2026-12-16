@@ -861,12 +861,30 @@
             return;
           }
 
-          // Start Stockfish from its real GitHub Pages URL, not a Blob URL.
-          // Stockfish resolves its matching .wasm file beside this worker script.
-          worker = new Worker(
-            "https://prestoooon67.github.io/clippy97/stockfish-19-lite-single.js",
-            { name: "ClippyChessEngine" }
-          );
+          // Fetch the WASM ourselves and give its bytes to Emscripten before
+          // importing Stockfish. This avoids Emscripten trying to resolve the
+          // .wasm URL relative to the page/bookmarklet that launched Clippy.
+          const stockfishJsUrl = "https://prestoooon67.github.io/clippy97/stockfish-19-lite-single.js";
+          const stockfishWasmUrl = "https://prestoooon67.github.io/clippy97/stockfish-19-lite-single.wasm";
+          const workerBootstrap = `
+            (async () => {
+              try {
+                const response = await fetch(${json.dumps("https://prestoooon67.github.io/clippy97/stockfish-19-lite-single.wasm")});
+                if (!response.ok) throw new Error("WASM request returned HTTP " + response.status);
+                const wasmBytes = await response.arrayBuffer();
+                self.Module = {
+                  wasmBinary: new Uint8Array(wasmBytes),
+                  locateFile: (path) => path.endsWith(".wasm") ? ${json.dumps("https://prestoooon67.github.io/clippy97/stockfish-19-lite-single.wasm")} : path
+                };
+                importScripts(${json.dumps("https://prestoooon67.github.io/clippy97/stockfish-19-lite-single.js")});
+              } catch (error) {
+                self.postMessage("CLIPPY_STOCKFISH_LOAD_ERROR: " + (error && error.message ? error.message : String(error)));
+              }
+            })();
+          `;
+          const workerBlob = new Blob([workerBootstrap], { type: "application/javascript" });
+          workerBlobUrl = URL.createObjectURL(workerBlob);
+          worker = new Worker(workerBlobUrl, { name: "ClippyChessEngine" });
 
           worker.addEventListener("error", (event) => {
             const detail = event?.message ? " (" + event.message + ")" : "";
@@ -877,6 +895,10 @@
           });
           worker.addEventListener("message", (event) => {
             const msg = String(event.data || "");
+            if (msg.startsWith("CLIPPY_STOCKFISH_LOAD_ERROR:")) {
+              fail("Stockfish could not load its WASM file: " + msg.slice("CLIPPY_STOCKFISH_LOAD_ERROR:".length).trim());
+              return;
+            }
             if (msg === "uciok") worker.postMessage("isready");
             if (msg === "readyok" && !settled) {
               settled = true;
