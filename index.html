@@ -843,7 +843,6 @@
       const stockfishJsUrl = "https://prestoooon67.github.io/clippy97/stockfish-19-lite-single.js";
       const stockfishWasmUrl = "https://prestoooon67.github.io/clippy97/stockfish-19-lite-single.wasm";
       let worker = null;
-      let workerBlobUrl = "";
       let settled = false;
 
       return await new Promise((resolve, reject) => {
@@ -855,7 +854,6 @@
           if (settled) return;
           settled = true;
           clearTimeout(timeout);
-          if (workerBlobUrl) URL.revokeObjectURL(workerBlobUrl);
           try { worker?.terminate(); } catch {}
           chessWorker = null;
           reject(new Error(message));
@@ -867,27 +865,15 @@
             return;
           }
 
-          // Stockfish 19 reads its WASM URL from self.location.hash and
-          // performs the WASM fetch from inside its worker. Pass that URL
-          // in the Blob worker's fragment before importing Stockfish.
-          const workerBootstrap = `
-            try {
-              importScripts(${JSON.stringify(stockfishJsUrl)});
-            } catch (error) {
-              self.postMessage("CLIPPY_STOCKFISH_LOAD_ERROR: " + (error && error.message ? error.message : String(error)));
-            }
-          `;
-
-          const workerBlob = new Blob([workerBootstrap], { type: "application/javascript" });
-          workerBlobUrl = URL.createObjectURL(workerBlob);
-          worker = new Worker(
-            workerBlobUrl + "#" + encodeURIComponent(stockfishWasmUrl),
-            { name: "ClippyChessEngine" }
-          );
+          // Stockfish 19 reads the WASM URL from its own worker location hash.
+          // Load its worker script directly so self.location.hash is the real
+          // Stockfish URL (a Blob/importScripts wrapper can lose that fragment).
+          const workerUrl = stockfishJsUrl + "#" + encodeURIComponent(stockfishWasmUrl);
+          worker = new Worker(workerUrl, { name: "ClippyChessEngine" });
 
           worker.addEventListener("error", (event) => {
             const detail = event?.message ? " (" + event.message + ")" : "";
-            fail("The Stockfish worker could not start" + detail + ". Check that the browser allows workers on this webpage.");
+            fail("The Stockfish worker could not start" + detail + ". Make sure Clippy is running on its GitHub Pages site so the Stockfish worker is same-origin.");
           });
           worker.addEventListener("messageerror", () => {
             fail("The Stockfish worker sent a message the browser could not read.");
@@ -902,10 +888,6 @@
             if (msg === "readyok" && !settled) {
               settled = true;
               clearTimeout(timeout);
-              if (workerBlobUrl) {
-                URL.revokeObjectURL(workerBlobUrl);
-                workerBlobUrl = "";
-              }
               chessWorker = worker;
               resolve(worker);
             }
@@ -934,7 +916,7 @@
             }
           });
 
-          // Listeners are ready before starting the UCI handshake.
+          // Start the UCI handshake only after the message listeners exist.
           worker.postMessage("uci");
         } catch (error) {
           fail(error?.message || "The browser could not load the Stockfish files from GitHub Pages.");
