@@ -1,0 +1,3 @@
+After publishing the site, replace YOUR-GITHUB-USERNAME with your GitHub username, then save this as a browser bookmark URL:
+
+javascript:(()=>{window.open('https://YOUR-GITHUB-USERNAME.github.io/clippy97/','_blank','noopener');})();
