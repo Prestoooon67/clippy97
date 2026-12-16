@@ -115,7 +115,7 @@
         <button type="button" id="chessExplainYes">Yes, explain</button>
         <button type="button" id="chessExplainNo">No thanks</button>
       </div>
-      <div style="font-size:11px;color:#333;">Stockfish is downloaded from the internet the first time you analyze a position; no Stockfish files are needed on this computer. An internet connection and permission for browser workers are required. Clippy gives advice only; the player makes every move on the chessboard.</div>
+      <div style="font-size:11px;color:#333;">Stockfish is loaded from the Clippy website when you analyze a position. The engine files are stored with Clippy, so no separate Stockfish download is needed on this computer. An internet connection and permission for browser workers are required. Clippy gives advice only; the player makes every move on the chessboard.</div>
     </div>
 
     <div id="status">Loading Clippy...</div>
@@ -843,9 +843,8 @@
         let worker = null;
         let workerBlobUrl = "";
         let settled = false;
-        const stockfishBase = "https://cdn.jsdelivr.net/npm/stockfish@19.0.2/bin/";
         const timeout = setTimeout(() => {
-          fail("Stockfish could not finish loading. Check your internet connection and make sure the Stockfish CDN is available, then try again.");
+          fail("Stockfish could not finish loading from the Clippy website. Check your internet connection and make sure both Stockfish files are still in the GitHub repository, then try again.");
         }, 30000);
         const fail = (message) => {
           if (settled) return;
@@ -862,15 +861,13 @@
             return;
           }
 
-          // Test BOTH files on each source before selecting it. The old loader
-          // only tested the JavaScript file, so it could select a CDN whose
-          // matching WASM file was blocked or unavailable.
+          // Load BOTH Stockfish files directly from this Clippy website.
+          // The worker is a Blob, so its own location is a blob: URL.
+          // Resolve the page's directory here and embed that URL in the worker.
           const workerBootstrap = `
             (async function loadStockfish() {
             const STOCKFISH_BASES = [
-              "https://cdn.jsdelivr.net/npm/stockfish@19.0.2/bin/",
-              "https://unpkg.com/stockfish@19.0.2/bin/",
-              "https://github.com/nmrugg/stockfish.js/releases/download/v19.0.2/"
+              ${JSON.stringify(new URL("./", location.href).href)}
             ];
             const WASM_FILE = "stockfish-19-lite-single.wasm";
             const JS_FILE = "stockfish-19-lite-single.js";
@@ -895,7 +892,7 @@
               }
             }
             if (!stockfishLoaded) {
-              throw new Error("Stockfish could not load its JavaScript and matching WASM files from any source: " + (stockfishLoadError?.message || "unknown network error"));
+              throw new Error("Stockfish could not load its JavaScript and matching WASM files from the Clippy website: " + (stockfishLoadError?.message || "unknown network error"));
             }
             })().catch((error) => {
               setTimeout(() => { throw error; }, 0);
@@ -907,7 +904,7 @@
 
           worker.addEventListener("error", (event) => {
             const detail = event?.message ? " (" + event.message + ")" : "";
-            fail("The online Stockfish worker could not start" + detail + ". Check that the browser can access unpkg.com, jsDelivr, or GitHub and that blob workers are allowed.");
+            fail("The Stockfish worker could not start" + detail + ". Check that the browser allows Blob workers and can access the Stockfish files on the Clippy website.");
           });
           worker.addEventListener("messageerror", () => {
             fail("The Stockfish worker sent a message the browser could not read.");
