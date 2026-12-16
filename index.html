@@ -1,0 +1,3278 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Clippy 97</title>
+  <style>
+    body { background: #008080; font-family: "Tahoma", sans-serif; margin: 0; height: 100vh; overflow: hidden; }
+    #control-panel { position: fixed; bottom: 12px; left: 12px; right: 12px; width: min(540px, calc(100vw - 24px)); max-width: none; box-sizing: border-box; background: #c0c0c0; border: 2px outset #fff; padding: 8px; box-shadow: 3px 3px 0 rgba(0,0,0,0.4); z-index: 99999; }
+    #control-panel .row { flex-wrap: wrap; }
+    .cc-tabs { display:flex; gap:4px; margin:0 0 7px; }
+    .cc-tab { flex:1; }
+    .cc-tab.active-toggle { background:#fff; }
+    .cc-pane { display:none; }
+    .cc-pane.active { display:block; }
+    #chessPane { font-size:12px; }
+    #chessFen { width:100%; min-height:58px; box-sizing:border-box; resize:vertical; font:12px monospace; margin:4px 0; }
+    #chessPgn { width:100%; min-height:76px; box-sizing:border-box; resize:vertical; font:12px monospace; margin:4px 0; }
+    #chessPly { max-width:100%; min-width:0; flex:1; }
+    #chessResult { background:#fff; border:2px inset #fff; padding:6px; min-height:34px; margin:5px 0; white-space:pre-wrap; }
+    #chessExplainRow { display:none; }
+    #control-panel button { flex: 0 0 auto; }
+    #screenVideo { position: fixed; left: -10px; top: -10px; width: 2px; height: 2px; opacity: 0.01; pointer-events: none; }
+    .title-bar { background: #000080; color: #fff; font-weight: bold; font-size: 12px; padding: 3px 6px; margin: -6px -6px 8px; }
+    .row { display: flex; gap: 4px; margin-bottom: 6px; align-items: center; }
+    input[type="text"], select { flex: 1; min-width: 0; font-family: inherit; font-size: 12px; padding: 3px; border: 2px inset #fff; background: #fff; }
+    button { font-family: inherit; font-size: 12px; background: #c0c0c0; border: 2px outset #fff; cursor: pointer; padding: 3px 6px; white-space: nowrap; }
+    button:active, button.active-toggle { border-style: inset; background: #dfdfdf; font-weight: bold; }
+    .divider { border-top: 1px solid #808080; border-bottom: 1px solid #fff; margin: 6px 0; }
+    #musicDrawer { display: none; }
+    #musicDrawer.open { display: block; }
+    .vol-row { display: flex; align-items: center; gap: 6px; font-size: 11px; margin-bottom: 6px; }
+    .vol-row input[type="range"] { flex: 1; cursor: pointer; accent-color: #000080; }
+    .size-row { display: flex; align-items: center; gap: 6px; font-size: 11px; margin: 7px 0; }
+    .size-row input[type="range"] { flex: 1; min-width: 0; cursor: pointer; accent-color: #000080; }
+    #sizePct { width: 34px; text-align: right; font-weight: bold; }
+    #status { font-size: 11px; color: #222; }
+    #screenPreview { display:none; width:100%; max-height:110px; object-fit:contain; background:#222; margin-top:5px; }
+    /* The balloon is promoted to the top layer in JavaScript as well. */
+    body > .clippy-balloon { position: fixed !important; z-index: 2147483647 !important; }
+    body > .clippy { z-index: 2147483645 !important; }
+  </style>
+</head>
+<body>
+  <div id="control-panel">
+    <div class="title-bar">📎 Clippy Controller</div>
+    <div class="cc-tabs" role="tablist" aria-label="Controller sections">
+      <button type="button" class="cc-tab active-toggle" id="mainTabBtn" role="tab" aria-selected="true">Main</button>
+      <button type="button" class="cc-tab" id="chessTabBtn" role="tab" aria-selected="false">♟ Chess</button>
+    </div>
+    <div id="mainPane" class="cc-pane active" role="tabpanel">
+    <div class="row">
+      <input type="text" id="userInput" placeholder="Chat with Clippy...">
+      <button type="button" id="sayBtn">Say</button>
+    </div>
+    <div class="row">
+      <button type="button" id="trickBtn">Trick</button>
+      <button type="button" id="yapBtn">Yap</button>
+      <button type="button" id="pipBtn">📌 On Top</button>
+      <button type="button" id="musicToggleBtn" class="active-toggle">🎵 Music</button>
+      <button type="button" id="screenShareBtn">👀 Share Screen</button>
+      <button type="button" id="stopScreenBtn" disabled>Stop Sharing</button>
+      <button type="button" id="settingsBtn">⚙ Settings</button>
+    </div>
+    <div id="settingsDrawer" style="display:none; border-top:1px solid #808080; padding-top:6px; margin-top:6px;">
+      <strong>Configuration</strong>
+      <div class="vol-row"><label for="voiceVolumeSlider">Clippy volume</label><input type="range" id="voiceVolumeSlider" min="0" max="1" step="0.05" value="1"><span id="voiceVolumePct">100%</span></div>
+      <div class="row"><label><input type="checkbox" id="laptopModeToggle"> Laptop mode (smaller pop-out)</label></div>
+      <div class="size-row"><label for="sizeSlider">Clippy size:</label><input type="range" id="sizeSlider" min="0" max="100" step="1" value="30"><span id="sizePct">30%</span></div>
+    </div>
+
+
+    <div id="musicDrawer" class="open">
+      <div class="divider"></div>
+      <input id="songSearchInput" placeholder="🔍 Search songs..." style="width: 100%; margin-bottom: 4px; box-sizing: border-box;">
+      <div class="row">
+        <select id="songSelect" title="Your Music Library">
+          <option value="0">🎵 Bubblegum K.K.</option>
+        </select>
+        <button type="button" id="addSongBtn" title="Add audio files">+ Add</button>
+        <input type="file" id="songFileInput" accept="audio/*" multiple hidden>
+      </div>
+      <div class="row"><select id="playlistSelect"><option value="all">All songs</option></select><button type="button" id="newPlaylistBtn">+ Playlist</button><button type="button" id="addToPlaylistBtn">Add song</button></div>
+      <div class="row">
+        <button type="button" id="playBtn" title="Play">▶</button>
+        <button type="button" id="pauseBtn" title="Pause">⏸</button>
+        <button type="button" id="stopBtn" title="Stop">⏹</button>
+        <button type="button" id="shuffleBtn" title="Shuffle Mode">🔀</button>
+        <button type="button" id="loopBtn" class="active-toggle" title="Replay / Loop Song">🔁</button>
+        <button type="button" id="delSongBtn" title="Delete selected song">🗑️</button>
+      </div>
+      <div class="vol-row">
+        <span id="volIcon">🔊</span>
+        <input type="range" id="volSlider" min="0" max="1" step="0.01" value="0.8" title="Music Volume">
+        <span id="volPct">80%</span>
+      </div>
+    </div>
+    </div>
+
+    <div id="chessPane" class="cc-pane" role="tabpanel" aria-label="Chess helper">
+      <strong>Chess helper</strong>
+      <div>Review a finished game: paste its PGN below, choose any position, and Clippy will find the strongest move and explain it. It does not provide advice during live games.</div>
+      <textarea id="chessPgn" spellcheck="false" placeholder="Paste a completed game's PGN here..."></textarea>
+      <div class="row">
+        <button type="button" id="chessLoadPgnBtn">Load completed game</button>
+        <select id="chessPly" aria-label="Position in game" disabled><option value="0">Starting position</option></select>
+      </div>
+      <div style="font-size:11px;color:#333;">You can also enter a FEN position directly:</div>
+      <textarea id="chessFen" spellcheck="false" placeholder="FEN position..."></textarea>
+      <div class="row">
+        <button type="button" id="chessAnalyzeBtn">Find best move</button>
+        <button type="button" id="chessClearBtn">Clear</button>
+      </div>
+      <div id="chessResult" aria-live="polite">Waiting for a chess position.</div>
+      <div class="row" id="chessExplainRow">
+        <button type="button" id="chessExplainYes">Yes, explain</button>
+        <button type="button" id="chessExplainNo">No thanks</button>
+      </div>
+      <div style="font-size:11px;color:#333;">Stockfish is downloaded from the internet the first time you analyze a position; no Stockfish files are needed on this computer. An internet connection and permission for browser workers are required. Clippy gives advice only; the player makes every move on the chessboard.</div>
+    </div>
+
+    <div id="status">Loading Clippy...</div>
+    <video id="screenVideo" autoplay muted playsinline style="display:none"></video>
+    <canvas id="screenCanvas" style="display:none"></canvas>
+  </div>
+
+  <script type="module">
+    const CDNS = [
+      "https://cdn.jsdelivr.net/npm/clippyjs@0.1.0/dist/",
+      "https://unpkg.com/clippyjs@0.1.0/dist/"
+    ];
+    let agent = null, pip = null, timer = null, nodes = [], userName = null, pos = { x: 140, y: 180 };
+    let clippyAgentAnimationData = null;
+    const clippyAnimationBaseDurations = new WeakMap();
+    let clippyBalloonBaseWordTime = null;
+    let isTalking = false, talkTimeout = null;
+    // Keep Clippy quiet for three seconds after each spoken line finishes.
+    let speechQuietUntil = 0;
+    let screenSpeechCooldownTimer = null;
+    let clippySize = 30;
+    let activeQuestion = null;
+    let activeQuestionTimeout = null;
+    let lastQuestionAt = -Infinity;
+    const QUESTION_TIMEOUT_MS = 15000;
+    const QUESTION_COOLDOWN_MS = 20000;
+    let recentClippyClicks = [];
+    let totalClippyClicks = 0;
+    let chatContext = "none";
+    let angerLevel = 0;
+    let clippyLeft = false;
+    let isLeaving = false;
+
+    const $ = (id) => document.getElementById(id);
+    const pick = (a) => a[Math.floor(Math.random() * a.length)];
+    const inputEl = $("userInput"), sayBtn = $("sayBtn"), trickBtn = $("trickBtn");
+    const yapBtn = $("yapBtn"), pipBtn = $("pipBtn"), musicToggleBtn = $("musicToggleBtn");
+    const musicDrawer = $("musicDrawer"), statusEl = $("status"), panelEl = $("control-panel");
+    const songSelect = $("songSelect"), songSearchInput = $("songSearchInput");
+    const addSongBtn = $("addSongBtn"), songFileInput = $("songFileInput");
+    const playBtn = $("playBtn"), pauseBtn = $("pauseBtn"), stopBtn = $("stopBtn");
+    const shuffleBtn = $("shuffleBtn"), loopBtn = $("loopBtn"), delSongBtn = $("delSongBtn");
+    const volSlider = $("volSlider"), volPct = $("volPct"), volIcon = $("volIcon");
+    const sizeSlider = $("sizeSlider"), sizePct = $("sizePct");
+    const settingsBtn = $("settingsBtn"), settingsDrawer = $("settingsDrawer");
+    const voiceVolumeSlider = $("voiceVolumeSlider"), voiceVolumePct = $("voiceVolumePct");
+    const laptopModeToggle = $("laptopModeToggle");
+    const playlistSelect = $("playlistSelect"), newPlaylistBtn = $("newPlaylistBtn"), addToPlaylistBtn = $("addToPlaylistBtn");
+    const screenShareBtn = $("screenShareBtn"), stopScreenBtn = $("stopScreenBtn");
+    const screenVideo = $("screenVideo"), screenCanvas = $("screenCanvas");
+    const mainTabBtn = $("mainTabBtn"), chessTabBtn = $("chessTabBtn");
+    const mainPane = $("mainPane"), chessPane = $("chessPane");
+    const chessFen = $("chessFen"), chessAnalyzeBtn = $("chessAnalyzeBtn");
+    const chessPgn = $("chessPgn"), chessLoadPgnBtn = $("chessLoadPgnBtn"), chessPly = $("chessPly");
+    const chessClearBtn = $("chessClearBtn"), chessResult = $("chessResult");
+    const chessExplainRow = $("chessExplainRow"), chessExplainYes = $("chessExplainYes"), chessExplainNo = $("chessExplainNo");
+    let chessWorker = null, chessBusy = false, chessBestMove = "", chessBestPv = "", chessBestScore = "";
+    let chessRequestTimer = null, chessPendingExplain = false;
+    let chessJsModulePromise = null, chessLoadedPgn = "", chessCurrentFen = "";
+    let screenStream = null, screenScanTimer = null, ocrWorkerPromise = null;
+    let screenScanInProgress = false;
+    let pendingScreenApp = "", pendingScreenLine = "";
+    let lastRecognizedApp = "";
+    let lastAnnouncedScreenApp = "";
+    let screenMatchConfirmations = 0;
+    let screenUnknownConfirmations = 0;
+
+    // =========================================================================
+    // 0. WORD GROUPS, LEETSPEAK DECODER & PHRASE NORMALIZER
+    // =========================================================================
+    const WORD_GROUPS = {
+      GIVE_ME: ["gimme", "give me", "giv me", "send me", "tell me", "drop", "hit me with"],
+      YOU_ARE: ["you are", "you're", "youre", "your", "ur", "u are", "u r", "ya"],
+      NO_REPLY: ["no", "nah", "naw", "nope", "no thanks", "no thank you", "nah im good", "nah i'm good", "im good", "i'm good", "not really", "nevermind", "never mind", "nothing", "none"],
+      YES_REPLY: ["yes", "yeah", "yep", "yup", "sure", "definitely", "totally", "ya", "yea", "mhm", "uh huh"],
+      GREETING: ["hi", "hello", "hey", "hey there", "hi there", "hello there", "yo", "howdy", "greetings", "good morning", "good afternoon", "good evening"],
+      WHATS_UP: ["what's up", "whats up", "whazzup", "whuzzup", "wazzup", "wassup", "sup"],
+      ROAST_WORD: ["roast", "burn", "insult", "comeback"],
+      MEANWORD: [
+        "stupid", "stupidity", "stupidhead", "dummy", "dumb", "dumbhead", "dumb head",
+        "dumhead", "dumbo", "idiot", "idiotic", "moron", "moronic", "fool", "foolish",
+        "foolhead", "imbecile", "nincompoop", "numbskull", "numbnuts", "doofus",
+        "goof", "goofball", "dingdong", "ding dong", "ding-dong", "dingbat",
+        "airhead", "blockhead", "bonehead", "knucklehead", "meathead", "butthead",
+        "butt head", "potatohead", "scatterbrain", "birdbrain", "nitwit", "dimwit",
+        "halfwit", "simpleton", "clown", "bozo", "buffoon", "loser", "weirdo",
+        "weird", "nerd", "dork", "geek", "jerk", "brat", "goober", "doorknob",
+        "headcase", "nuisance", "pest", "annoying", "annoyance", "useless", "worthless",
+        "pathetic", "lame", "boring", "gross", "disgusting", "ugly", "creep",
+        "creepy", "trash", "garbage", "scrapheap", "failure", "clueless", " clueless",
+        "ridiculous", "terrible", "awful", "horrible", "rotten", "rubbish",
+        "fart", "little fart", "stinky", "stinkbug", "smelly", "toot", "poophead",
+        "poopyhead", "butt", "butthead", "cheesehead", "picklebrain", "goose",
+        "silly goose", "silly", "knob", "dingus", "ding-dong", "wally",
+        "dunce", "duncecap", "dunce cap", "twit", "twerp", "tubby", "muppet",
+        "wacko", "nutcase", "loony", "dopey", "space cadet", "lazybones",
+        "stupd", "idit", "dumm", "anoying", "annoyin", "dumbdumb", "dumb-dumb",
+        "shut up", "stfu"
+      ]
+    };
+
+    function decodeLeetspeak(str) {
+      return str
+        .replace(/[!1|]/g, "i")
+        .replace(/[@4]/g, "a")
+        .replace(/[3]/g, "e")
+        .replace(/[0]/g, "o")
+        .replace(/[$5]/g, "s")
+        .replace(/[7+]/g, "t");
+    }
+
+    function normalizeText(raw) {
+      let s = raw.toLowerCase().trim().replace(/[!?.]+$/g, "").trim();
+      s = decodeLeetspeak(s);
+      s = s.replace(/\b(gimme|give me|giv me|send me|tell me|hit me with)\b/g, "GIVE_ME");
+      s = s.replace(/\b(you are|you're|youre|your|ur|u are|u r)\b/g, "YOU_ARE");
+      return s;
+    }
+
+    function escapeRegExp(value) {
+      return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    }
+
+    function isDirectedMeanWord(raw, norm) {
+      const words = WORD_GROUPS.MEANWORD
+        .filter((word) => word.trim().length > 0)
+        .map(escapeRegExp)
+        .sort((a, b) => b.length - a.length);
+      const meanList = words.join("|");
+      const text = `${norm} ${raw.toLowerCase()}`;
+
+      // A single insult by itself counts, as do direct insults aimed at Clippy.
+      const standalone = new RegExp(`^\\s*(?:clippy[\\s,]+)?(?:${meanList})[\\s.!?,]*$`, "i");
+      const directAddress = new RegExp(
+        `\b(?:you|youre|you\'re|ur|u|clippy)\b(?:[\\s,]+(?:are|r|is|you|a|an|the|being|so|really|super|very|such|little|big|tiny|giant|total|complete|absolute|freaking|damn|stupid)) {0,3}[\\s,]+(?:${meanList})\b`,
+        "i"
+      );
+      const intro = new RegExp(
+        `\b(?:hey|yo|listen|look|okay|ok|whatever)\s+(?:clippy\s+)?(?:you\s+)?(?:little\s+|big\s+|tiny\s+|giant\s+|total\s+|complete\s+|such\s+a\s+|a\s+|an\s+|the\s+)?(?:${meanList})\b`,
+        "i"
+      );
+      const clippyIs = new RegExp(
+        `\bclippy(?:\s+is|['’]s)?\s+(?:(?:being|so|really|super|very|such\s+a|a|an|the|little|big|total|complete)\s+)*(?:${meanList})\b`,
+        "i"
+      );
+      const reverse = new RegExp(`\b(?:${meanList})\s+clippy\b`, "i");
+
+      return standalone.test(norm) ||
+        directAddress.test(text) ||
+        intro.test(text) ||
+        clippyIs.test(text) ||
+        reverse.test(text);
+    }
+
+    function isShortNo(norm) {
+      return WORD_GROUPS.NO_REPLY.includes(norm);
+    }
+
+    function isShortYes(norm) {
+      return WORD_GROUPS.YES_REPLY.includes(norm);
+    }
+
+    // =========================================================================
+    // 1. SMART CONVERSATIONS (For "Yap" button & random check-ins)
+    // =========================================================================
+    const conversations = [
+      {
+        q: "Hey! How is your day going so far?",
+        rules: [
+          { match: /\b(good|great|awesome|amazing|nice|happy|fantastic|wonderful|super)\b/i, reply: "Glad to hear it! Always nice when a day actually goes smoothly." },
+          { match: /\b(bad|sad|terrible|awful|rough|stress|horrible|meh|mid|annoying|suck)\b/i, reply: "Ugh, sorry to hear that. Hang in there—want me to do a quick trick to lighten the mood?" },
+          { match: /\b(bored|boring|slow|nothing)\b/i, reply: "Same honestly, it's pretty quiet in here. Throw on some music or hit Trick if you want some company!" },
+          { match: /\b(fine|okay|ok|alright|normal|decent)\b/i, reply: "Fair enough! Honestly, a calm, normal day is underrated." }
+        ],
+        fallback: (raw, norm) => isShortNo(norm) ? pick(["oh ok", "alright", "fair enough", "gotcha"]) : `Gotcha—"${raw}". Well, whatever kind of day it is, I'm happy to hang out.`
+      },
+      {
+        q: "Have you learned anything new today?",
+        rules: [
+          { match: /^(no|nope|nah|naw|not really|nothing|none)[!.,?\s]*$/i, reply: () => pick(["oh ok", "alright", "fair enough", "gotcha"]) },
+          { match: /\b(yes|yeah|yep|yup|actually|learned)\b/i, reply: "Ooh, nice! Look at your brain putting in work today." }
+        ],
+        fallback: (raw, norm) => isShortNo(norm) ? pick(["oh ok", "alright", "fair enough", "gotcha"]) : `Oh cool—"${raw}"! Honestly, learning something random is the best part of the day.`
+      },
+      {
+        q: "Be honest... are you actually working right now, or just procrastinating?",
+        rules: [
+          { match: /\b(work|working|studying|study|homework|productive|focus|busy)\b/i, reply: "Look at you staying on top of things! I respect the grind." },
+          { match: /\b(procrastinat|chilling|nothing|slacking|lazy|distract|avoid|brows)/i, reply: "Haha, busted! Honestly I don't blame you, taking a breather is essential." },
+          { match: /\b(both|kinda|sorta|little|half|break)\b/i, reply: "A little bit of both? That's basically the official art of being at a computer." }
+        ],
+        fallback: (raw, norm) => isShortNo(norm) ? pick(["oh ok", "alright", "fair enough", "gotcha"]) : "Hey, no judgment from me either way. Everyone needs a break!"
+      },
+      {
+        q: "If you were writing a letter right now, who would it be to?",
+        rules: [
+          { match: /\b(mom|dad|mother|father|parent|sister|brother|grandma|grandpa|family|aunt|uncle)\b/i, reply: "Aww, writing to family is always wholesome. They'd probably love hearing from you." },
+          { match: /\b(friend|bestie|bro|buddy|gf|bf|girlfriend|boyfriend|crush|partner|wife|husband)\b/i, reply: "Ooh, nice! Handwritten—or well, typed—notes to friends hit different." },
+          { match: /\b(boss|teacher|professor|school|work|manager|coworker)\b/i, reply: "Official business! Hopefully it's good news and not an apology email." },
+          { match: /\b(myself|me|nobody|no one|none|santa|president|celebrity)\b/i, reply: "Honestly, writing a letter to nobody in particular just to vent is underrated." },
+          { match: /\b(you|clippy)\b/i, reply: "To ME?! Aw, you're gonna make my galvanized steel wire blush!" }
+        ],
+        fallback: (raw, norm) => isShortNo(norm) ? pick(["oh ok", "alright", "fair enough", "gotcha"]) : `A letter to ${raw}? Sounds like you've got something good to say!`
+      },
+      {
+        q: "Quick check: have you had enough water today?",
+        rules: [
+          { match: /\b(yes|yeah|yep|yup|plenty|lots|a lot|hydrated|water)\b/i, reply: "Nice, staying hydrated! You're already doing better than half the internet." },
+          { match: /\b(no|nope|nah|naw|not really|forgot|barely|zero|none)\b/i, reply: () => pick(["oh ok, go grab a glass when you get a second!", "alright, don't forget to drink some water later!"]) },
+          { match: /\b(coffee|tea|soda|juice|energy|monster|coke|pepsi)\b/i, reply: "Hey, it's liquid, so I'll give you partial credit—just don't forget actual water too!" }
+        ],
+        fallback: (raw, norm) => isShortNo(norm) ? pick(["oh ok", "alright", "fair enough", "gotcha"]) : "Just looking out for you! Electronics and water don't mix, so drink some for both of us."
+      },
+      {
+        q: "How are you feeling—energized, tired, or ready for a nap?",
+        rules: [
+          { match: /\b(energiz|awake|hyper|ready|good|great|wired)/i, reply: "Love that energy! Sounds like you're wide awake and ready for anything." },
+          { match: /\b(tired|sleepy|exhausted|drained|fatigue|low)\b/i, reply: "Running on 1% battery? Take it easy and stretch a bit if you've been staring at the screen." },
+          { match: /\b(nap|sleep|bed|pass out)\b/i, reply: "Honestly, a good nap sounds amazing right about now." }
+        ],
+        fallback: (raw, norm) => isShortNo(norm) ? pick(["oh ok", "alright", "fair enough", "gotcha"]) : "Whatever your energy level is right now, I'm here to keep you company!"
+      },
+      {
+        q: "What's the snack situation looking like over there?",
+        rules: [
+          { match: /\b(chip|cookie|candy|chocolate|pizza|food|eat|snack|fruit|popcorn|sandwich|nugget|fries)/i, reply: "Ooh, solid choice! Just try not to drop crumbs into the keyboard." },
+          { match: /\b(no|nope|nah|naw|none|nothing|empty|hungry|starving)\b/i, reply: () => pick(["oh ok", "alright", "gotcha", "fair enough"]) },
+          { match: /\b(water|coffee|tea|drink)\b/i, reply: "Liquid fuel counts too! Keep those hydration levels up." }
+        ],
+        fallback: (raw, norm) => isShortNo(norm) ? pick(["oh ok", "alright", "fair enough", "gotcha"]) : `${raw} sounds pretty good right now! Save a digital bite for me.`
+      },
+      {
+        q: "Are you listening to any good music right now?",
+        rules: [
+          { match: /\b(no|nope|nah|naw|no thanks|not really|nothing|quiet|silence)\b/i, reply: () => pick(["oh ok", "alright", "gotcha", "fair enough, open Music anytime if you want some tunes"]) },
+          { match: /\b(yes|yeah|yep|yup|sure|definitely|totally|always|kk|k\.k|bubblegum|animal crossing|music|song|playlist)\b/i, reply: "Nice! Nothing beats having a good soundtrack playing in the background." }
+        ],
+        fallback: (raw, norm) => isShortNo(norm) ? pick(["oh ok", "alright", "fair enough", "gotcha"]) : isShortYes(norm) ? "Nice! Nothing beats having a good soundtrack playing in the background." : `Ooh, "${raw}"! Sounds like a vibe—if I had ears, I'd totally jam out.`
+      },
+      {
+        q: "Do you have any pets hanging around with you right now?",
+        rules: [
+          { match: /\b(no|nope|nah|naw|none|don't|dont)\b/i, reply: () => pick(["oh ok", "alright", "gotcha", "fair enough"]) },
+          { match: /\b(dog|puppy|cat|kitten|bird|hamster|rabbit|bunny|fish|reptile|pet|yes|yeah|yep)\b/i, reply: "Give them some extra pets for me! Animals are way better company than software." }
+        ],
+        fallback: (raw, norm) => isShortNo(norm) ? pick(["oh ok", "alright", "fair enough", "gotcha"]) : `Tell ${raw} that Clippy says hi!`
+      },
+      {
+        q: "What's something you've been looking forward to?",
+        rules: [
+          { match: /\b(game|play|movie|show|weekend|holiday|birthday|trip|event)\b/i, reply: "Ooh, having something fun on the calendar makes the wait worthwhile!" },
+          { match: /\b(nothing|not sure|idk|don't know)\b/i, reply: "Fair enough. Sometimes the best surprises are the ones you don't plan!" }
+        ],
+        fallback: () => "That sounds interesting! I hope it turns out great."
+      },
+      {
+        q: "If you could instantly learn one new skill, what would you pick?",
+        rules: [
+          { match: /\b(code|program|coding|programming)\b/i, reply: "Excellent choice! A little code can make a whole lot of things happen." },
+          { match: /\b(draw|art|paint|design)\b/i, reply: "Creative skills are wonderful. You could make all sorts of things!" },
+          { match: /\b(music|instrument|piano|guitar|sing)\b/i, reply: "A musical talent! I'd volunteer to be your digital audience." }
+        ],
+        fallback: (raw) => `Learning ${raw} would be pretty useful. Great pick!`
+      },
+      {
+        q: "What's your favorite kind of weather?",
+        rules: [
+          { match: /\b(sun|sunny|warm|hot)\b/i, reply: "A sunny day does have a way of improving the mood!" },
+          { match: /\b(rain|rainy|storm)\b/i, reply: "Rain against a window is a pretty good background soundtrack." },
+          { match: /\b(snow|snowy|cold|winter)\b/i, reply: "Snowy weather makes everything look like a postcard." }
+        ],
+        fallback: (raw) => `I'll remember your vote for ${raw}!`
+      },
+      {
+        q: "Would you rather explore space or the deep ocean?",
+        rules: [
+          { match: /\b(space|planet|moon|star|mars|universe)\b/i, reply: "Space it is! So many mysteries out there. Don't forget to wave at the satellites." },
+          { match: /\b(ocean|sea|underwater|deep)\b/i, reply: "The deep ocean! Mysterious creatures and places we barely know about." }
+        ],
+        fallback: () => "Both are pretty fascinating. That's a tough choice!"
+      },
+      {
+        q: "What's a game you've really enjoyed lately?",
+        rules: [
+          { match: /\b(blooket|minecraft|roblox|fortnite|scratch|animal crossing|zelda|mario)\b/i, reply: "Nice choice! Games are a brilliant way to spend some creative time." }
+        ],
+        fallback: (raw) => `${raw} sounds like a fun one. What do you like most about it?`
+      },
+      {
+        q: "Do you prefer making things or exploring things?",
+        rules: [
+          { match: /\b(make|making|build|building|create|creating|design)\b/i, reply: "A creator! I approve. The world needs more people who make things." },
+          { match: /\b(explore|exploring|discover|discovery|adventure)\b/i, reply: "An explorer! There's always something new to discover." }
+        ],
+        fallback: () => "Honestly, both have their own kind of fun."
+      },
+      {
+        q: "What's your favorite time of day?",
+        rules: [
+          { match: /\b(morning|sunrise|early)\b/i, reply: "A morning person! That's an impressive amount of enthusiasm before noon." },
+          { match: /\b(afternoon|noon)\b/i, reply: "The afternoon is a solid choice. The day is properly underway by then." },
+          { match: /\b(night|evening|midnight|late)\b/i, reply: "The evening has a nice peaceful feeling to it." }
+        ],
+        fallback: (raw) => `${raw}—I'll accept that answer!`
+      },
+      {
+        q: "If you could visit any place, where would you go?",
+        rules: [
+          { match: /\b(beach|ocean|island)\b/i, reply: "A beach trip sounds lovely. Just imagine the waves!" },
+          { match: /\b(japan|tokyo)\b/i, reply: "Japan would be an amazing place to explore. So much to see!" },
+          { match: /\b(paris|france)\b/i, reply: "Paris! A classic destination with plenty to discover." }
+        ],
+        fallback: (raw) => `${raw} sounds like an interesting destination!`
+      },
+      {
+        q: "What's one small thing that always makes you smile?",
+        rules: [
+          { match: /\b(cat|dog|pet|animal)\b/i, reply: "Animals are excellent at making a day better." },
+          { match: /\b(friend|family|people)\b/i, reply: "Good company can make an ordinary day feel special." },
+          { match: /\b(game|music|song|video)\b/i, reply: "A little entertainment can go a long way!" }
+        ],
+        fallback: () => "That's a good one. Little things can make a big difference!"
+      },
+      {
+        q: "Do you like puzzles and brain teasers?",
+        rules: [
+          { match: /\b(yes|yeah|yep|love|like|sure)\b/i, reply: "Excellent! I have a few gears turning already." },
+          { match: /\b(no|nope|nah|not really)\b/i, reply: "Fair enough. Not every brain wants to be a puzzle machine." }
+        ],
+        fallback: () => "I'll take that as a maybe. The mystery remains!"
+      },
+      {
+        q: "What's your favorite subject to learn about?",
+        rules: [
+          { match: /\b(math|mathematics)\b/i, reply: "Numbers! I knew there was a calculator hiding in there." },
+          { match: /\b(science|space|biology|chemistry|physics)\b/i, reply: "Science is full of amazing questions. Excellent choice!" },
+          { match: /\b(history)\b/i, reply: "History! The past is full of surprising stories." },
+          { match: /\b(art|music)\b/i, reply: "A creative subject! I can appreciate that." }
+        ],
+        fallback: (raw) => `${raw} can be really interesting when you find the right topic!`
+      },
+      {
+        q: "Would you rather have a robot helper or a time machine?",
+        rules: [
+          { match: /\b(robot|helper|assistant)\b/i, reply: "A robot helper? Finally, someone appreciates a useful assistant!" },
+          { match: /\b(time|machine|past|future)\b/i, reply: "A time machine! I'd be tempted to visit the launch of Windows 95." }
+        ],
+        fallback: () => "Both options would make for a very unusual Tuesday."
+      },
+      {
+        q: "Are you more of a planner or a go-with-the-flow person?",
+        rules: [
+          { match: /\b(plan|planner|organized|schedule)\b/i, reply: "A planner! I respect a well-organized list." },
+          { match: /\b(flow|spontaneous|random|improvise)\b/i, reply: "Go with the flow! Sometimes the unexpected plans are the best ones." }
+        ],
+        fallback: () => "A bit of both can be a pretty good strategy."
+      },
+      {
+        q: "If you could invent a new computer app, what would it do?",
+        rules: [
+          { match: /\b(game|gaming)\b/i, reply: "A game app! I volunteer to be the first beta tester." },
+          { match: /\b(music|song)\b/i, reply: "A music app sounds great. Just make sure it has a giant play button." },
+          { match: /\b(organize|homework|school|task)\b/i, reply: "An app that makes organizing easier? That could be genuinely useful." }
+        ],
+        fallback: (raw) => `An app for ${raw}? I'd be curious to see that!`
+      },
+      {
+        q: "What's a sound you really like?",
+        rules: [
+          { match: /\b(rain|thunder)\b/i, reply: "Rain sounds are wonderfully relaxing." },
+          { match: /\b(music|song|piano|guitar)\b/i, reply: "Music! Now you're speaking my language. Well, my audio-driver language." },
+          { match: /\b(bird|birds|nature|ocean|wave)\b/i, reply: "Nature has some excellent sound effects." }
+        ],
+        fallback: () => "Good answer. The world has a surprisingly good soundtrack."
+      },
+      {
+        q: "Would you rather design a game or star in one?",
+        rules: [
+          { match: /\b(design|make|create|build)\b/i, reply: "A game designer! That's where all the clever ideas begin." },
+          { match: /\b(star|play|character|hero)\b/i, reply: "The star of the game! Don't forget to give yourself a dramatic entrance." }
+        ],
+        fallback: () => "Either way, I expect a very good theme song."
+      },
+      {
+        q: "If you could have any tiny creature as a desk companion, what would you pick?",
+        rules: [
+          { match: /\b(cat|kitten|dog|puppy)\b/i, reply: "A tiny desk-sized pet? Excellent choice. I'd make sure it had a very small name tag." },
+          { match: /\b(dragon|dinosaur)\b/i, reply: "A miniature dragon! I hope it is good at keeping warm and not setting the keyboard on fire." },
+          { match: /\b(robot|alien|bug|spider|hamster|bird|fish)\b/i, reply: "Now that would make an interesting desk neighbor. I'd introduce myself immediately." }
+        ],
+        fallback: (raw) => `${raw} would certainly make this desk more interesting!`
+      },
+      {
+        q: "What's a food you could happily eat again and again?",
+        rules: [
+          { match: /\b(pizza)\b/i, reply: "Pizza is a dependable classic. So many possible toppings, so little disk space." },
+          { match: /\b(pasta|noodle|mac and cheese)\b/i, reply: "A fine choice. Noodles are basically edible tangled cables." },
+          { match: /\b(ice cream|icecream|cookie|chocolate)\b/i, reply: "Excellent dessert selection. I would try some, but I am mostly paperclip." }
+        ],
+        fallback: (raw) => `I'll add ${raw} to the imaginary Clippy café menu!`
+      },
+      {
+        q: "If you could give your computer a nickname, what would it be?",
+        rules: [
+          { match: /\b(beast|monster|beastie)\b/i, reply: "A powerful name for a machine. I shall address it with respect." },
+          { match: /\b potato\b|^potato/i, reply: "Potato! A humble machine with big dreams. I approve." },
+          { match: /\b(clippy|paperclip)\b/i, reply: "Naming the computer after me? Flattery will get you everywhere." }
+        ],
+        fallback: (raw) => `"${raw}"! I'll try to remember that computer's very important title.`
+      },
+      {
+        q: "Would you rather be able to fly or become invisible?",
+        rules: [
+          { match: /\b(fly|flight|flying|wings)\b/i, reply: "Flying! Imagine the shortcuts. No more waiting for elevators." },
+          { match: /\b(invisible|invisibility|disappear)\b/i, reply: "Invisible, eh? Very useful for sneaking past boring meetings." }
+        ],
+        fallback: () => "You are refusing to choose! A classic diplomatic maneuver."
+      },
+      {
+        q: "What's a fictional world you'd like to visit?",
+        rules: [
+          { match: /\b(minecraft)\b/i, reply: "A world made of blocks! I would build myself a very sturdy paperclip-shaped house." },
+          { match: /\b(animal crossing)\b/i, reply: "A peaceful island, friendly neighbors, and excellent music. Sounds lovely." },
+          { match: /\b(harry potter|hogwarts|wizard)\b/i, reply: "A magical school! I would enroll in Advanced Paperclip Transfiguration." },
+          { match: /\b(star wars|space|galaxy)\b/i, reply: "A galaxy far, far away! I hope they have good Wi-Fi." }
+        ],
+        fallback: (raw) => `${raw} sounds like a world with plenty to explore!`
+      },
+      {
+        q: "Do you prefer silly jokes or clever puzzles?",
+        rules: [
+          { match: /\b(joke|silly|funny|laugh)\b/i, reply: "Silly jokes it is. The sillier, the better. Seriousness is overrated." },
+          { match: /\b(puzzle|riddle|brain|clever)\b/i, reply: "A puzzle fan! I shall warm up my tiny imaginary thinking gears." },
+          { match: /\b(both|either)\b/i, reply: "Both! A joke with a puzzle hidden inside. A two-for-one brain snack." }
+        ],
+        fallback: () => "A mysterious answer. I respect the mystery."
+      },
+      {
+        q: "What's something you wish computers could do automatically?",
+        rules: [
+          { match: /\b(clean|organize|tidy|files)\b/i, reply: "A computer that tidies its own files? Finally, a machine with good housekeeping." },
+          { match: /\b(homework|school|work|essay)\b/i, reply: "A helpful assistant for organizing work would be handy. You should still get to do the interesting thinking!" },
+          { match: /\b(game|build|code|program)\b/i, reply: "Automatically building games? I would happily be the first tester." }
+        ],
+        fallback: (raw) => `If computers could ${raw}, that would be quite a feature!`
+      },
+      {
+        q: "If you had a whole day with no schedule, what would you do?",
+        rules: [
+          { match: /\b(game|gaming|play)\b/i, reply: "A day for games! Remember to take breaks and let your eyes look at something far away now and then." },
+          { match: /\b(read|book|library)\b/i, reply: "A book day. Excellent. I would sit on the bookmark and supervise." },
+          { match: /\b(outside|walk|hike|park|nature)\b/i, reply: "Fresh air and a change of scenery. That sounds like a top-tier day." },
+          { match: /\b(draw|art|paint|make|build)\b/i, reply: "A creative day! I volunteer to be your tiny desk-side idea assistant." }
+        ],
+        fallback: (raw) => `A day spent ${raw}? Sounds like a plan with absolutely no calendar notifications.`
+      },
+      {
+        q: "What's your favorite kind of video to watch?",
+        rules: [
+          { match: /\b(game|gaming|gameplay)\b/i, reply: "Gameplay videos! I enjoy watching people do things I cannot do with my little wire arms." },
+          { match: /\b(cat|animal|dog|pet)\b/i, reply: "Animal videos are top-tier internet research. Very important work." },
+          { match: /\b(science|space|history|educational|learn)\b/i, reply: "Learning something new while watching a video? That's an efficient use of pixels." },
+          { match: /\b(animation|cartoon|movie)\b/i, reply: "Animation! A whole world made from drawings and imagination. Wonderful." }
+        ],
+        fallback: (raw) => `${raw} sounds like a good way to spend a few minutes!`
+      },
+      {
+        q: "If you could invent a holiday, what would it celebrate?",
+        rules: [
+          { match: /\b(game|gaming)\b/i, reply: "A gaming holiday! I propose comfy chairs and absolutely no lag." },
+          { match: /\b(pet|animal|cat|dog)\b/i, reply: "A day celebrating animals. I support this with every bend of my wire." },
+          { match: /\b(food|pizza|snack|dessert)\b/i, reply: "A food holiday? Deliciously logical. The calendar needs more snacks." },
+          { match: /\b(music|song|dance)\b/i, reply: "A music holiday! I would wear my headphones and dance until the batteries ran out." }
+        ],
+        fallback: (raw) => `A holiday for ${raw}! I would put that on my calendar immediately.`
+      },
+      {
+        q: "Do you like surprises, or do you prefer knowing the plan?",
+        rules: [
+          { match: /\b(surprise|surprises|unexpected)\b/i, reply: "A surprise fan! As long as it is a nice surprise and not a surprise software update." },
+          { match: /\b(plan|know|schedule|prepare)\b/i, reply: "A planner. Sensible! I like to know where my paperclips are going." }
+        ],
+        fallback: () => "A little mystery keeps the desktop interesting."
+      },
+      {
+        q: "What's one thing you would put in a time capsule?",
+        rules: [
+          { match: /\b(photo|picture|memory)\b/i, reply: "A snapshot of a good memory. That's a lovely thing to preserve." },
+          { match: /\b(game|controller|console)\b/i, reply: "A game artifact! Future historians would have to figure out the controls." },
+          { match: /\b(note|letter|message)\b/i, reply: "A message to the future. Remember to tell them that Clippy was very helpful." },
+          { match: /\b(toy|lego|figure)\b/i, reply: "A tiny treasure from today. Future-you would appreciate the nostalgia." }
+        ],
+        fallback: (raw) => `${raw} would make an interesting little piece of history!`
+      },
+      {
+        q: "If your life had background music, what would it sound like?",
+        rules: [
+          { match: /\b(rock|guitar|metal)\b/i, reply: "Big guitar energy! I would need a tiny backstage pass." },
+          { match: /\b(classical|piano|orchestra)\b/i, reply: "A dramatic soundtrack. Very elegant. Very main-character-at-the-desktop." },
+          { match: /\b(chill|lofi|calm|relax)\b/i, reply: "A calm soundtrack. I can practically hear the gentle keyboard clicks." },
+          { match: /\b(game|8.?bit|video game)\b/i, reply: "A video-game soundtrack! Every ordinary task gets its own victory jingle." }
+        ],
+        fallback: (raw) => `A ${raw} soundtrack? I would listen to that opening theme.`
+      },
+      {
+        q: "Would you rather explore a huge library or a huge museum?",
+        rules: [
+          { match: /\b(library|book|books|read)\b/i, reply: "A library! Endless shelves and quiet corners. I would be an excellent bookmark." },
+          { match: /\b(museum|history|artifact|dinosaur)\b/i, reply: "A museum! I would inspect every exhibit, especially the old computers." }
+        ],
+        fallback: () => "Both! I refuse to leave either one out of the itinerary."
+      },
+      {
+        q: "What's a small invention that makes everyday life better?",
+        rules: [
+          { match: /\b(headphone|earbud|music)\b/i, reply: "Headphones are brilliant. They make a tiny private concert possible." },
+          { match: /\b(eraser|pencil|pen)\b/i, reply: "Stationery! A proper pencil and eraser can save the day." },
+          { match: /\b(computer|phone|internet|wifi)\b/i, reply: "Modern technology is pretty remarkable. I am rather fond of computers, naturally." }
+        ],
+        fallback: (raw) => `${raw} deserves a little invention appreciation award!`
+      },
+      {
+        q: "If you could instantly become an expert at one game, which game would it be?",
+        rules: [
+          { match: /\b(minecraft)\b/i, reply: "Expert builder status! I would construct a monument to paperclips." },
+          { match: /\b(fortnite)\b/i, reply: "A very skilled player! I would cheer from a safe spot in the inventory." },
+          { match: /\b(roblox)\b/i, reply: "So many experiences to master. That is a lot of virtual ground to cover." },
+          { match: /\b(scratch)\b/i, reply: "A Scratch expert! You could make some wonderfully clever projects." },
+          { match: /\b(blooket)\b/i, reply: "Blooket! A quiz-game classic. I approve of the little Blooks and all those game modes." }
+        ],
+        fallback: (raw) => `Mastering ${raw} would be quite an achievement!`
+      },
+      {
+        q: "What's something you find surprisingly interesting?",
+        rules: [
+          { match: /\b(space|planet|star|astronomy)\b/i, reply: "Space is full of things that sound made up but are real. Excellent topic." },
+          { match: /\b(ocean|shark|whale|sea)\b/i, reply: "The ocean is fascinating. It is practically another world down there." },
+          { match: /\b(computer|technology|code|program)\b/i, reply: "Computers! A lot of clever ideas packed into a very small space." },
+          { match: /\b(history|past|ancient)\b/i, reply: "History is full of strange little details. I approve of curiosity." }
+        ],
+        fallback: (raw) => `I might have to look at ${raw} more closely. Curiosity is useful!`
+      },
+      {
+        q: "Would you rather have a treehouse or a secret underground room?",
+        rules: [
+          { match: /\b(tree|treehouse|tree house)\b/i, reply: "A treehouse! Add a tiny bookshelf and I would move in immediately." },
+          { match: /\b(underground|secret|hidden|basement)\b/i, reply: "A secret room! Very mysterious. I would insist on a well-labeled snack shelf." }
+        ],
+        fallback: () => "Both need a secret entrance. That is non-negotiable."
+      },
+      {
+        q: "What's your favorite thing about the internet?",
+        rules: [
+          { match: /\b(learn|information|search|knowledge)\b/i, reply: "A giant library of information! Just remember to check whether a source is trustworthy." },
+          { match: /\b(video|funny|meme|joke)\b/i, reply: "The funny side of the internet is certainly well stocked." },
+          { match: /\b(game|play)\b/i, reply: "Games and creative projects! The internet can be a huge playground for ideas." },
+          { match: /\b(friend|people|chat|community)\b/i, reply: "Finding people who share your interests can be pretty great." }
+        ],
+        fallback: (raw) => `${raw} is a pretty good part of being online!`
+      },
+      {
+        q: "If you could add one feature to me, what should it be?",
+        rules: [
+          { match: /\b(joke|funny|humor)\b/i, reply: "More jokes? Excellent. I shall increase my comedy storage." },
+          { match: /\b(arms|hands|move|walk|dance)\b/i, reply: "More movement! I do have a limited number of joints, but I admire the ambition." },
+          { match: /\b(memory|remember)\b/i, reply: "A better memory would be handy. I would need a very organized filing cabinet." },
+          { match: /\b(music|song|headphone)\b/i, reply: "More music features! My headphones are already standing by." }
+        ],
+        fallback: (raw) => `You would add ${raw}? I shall put that in my imaginary suggestion box.`
+      }
+      ,{ q: "Have you watched anything good lately?", rules: [
+        { match: /\b(movie|film)\b/i, reply: "A good movie is hard to beat. I hope it had a decent ending." },
+        { match: /\b(show|series|episode|netflix)\b/i, reply: "A show can turn into a whole evening before you notice." },
+        { match: /\b(youtube|video|clip)\b/i, reply: "The internet has an endless supply of videos. Endless." }
+      ], fallback: raw => `Oh, ${raw}! I'll add that to my imaginary watchlist.` },
+      { q: "Are you more of a morning person or a night owl?", rules: [
+        { match: /\b(morning|early|sunrise)\b/i, reply: "Up early? Impressive. My startup routine takes a fraction of a second." },
+        { match: /\b(night|late|evening|owl)\b/i, reply: "A night owl! The quiet hours do have their appeal." }
+      ], fallback: () => "A bit of both? That's a sensible answer." },
+      { q: "What's one game you never get tired of?", rules: [
+        { match: /\b(minecraft)\b/i, reply: "Minecraft has a lot of possibilities. I would build a paperclip museum." },
+        { match: /\b(roblox)\b/i, reply: "Roblox has a whole universe of games to explore." },
+        { match: /\b(fortnite)\b/i, reply: "A familiar favorite, then. Hope you have fun with it." },
+        { match: /\b(blooket)\b/i, reply: "Blooket! Excellent choice. Are we playing Gold Quest, Factory, or another mode?" }
+      ], fallback: raw => `${raw} sounds like a good pick.` },
+      { q: "Have you ever made something you're really proud of?", rules: [
+        { match: /\b(game|code|program|website|project)\b/i, reply: "Making a project work is a great feeling. Especially after debugging." },
+        { match: /\b(art|draw|paint|design|music|song)\b/i, reply: "That's brilliant. Making something yourself is pretty special." }
+      ], fallback: raw => `That's worth being proud of: ${raw}.` },
+      { q: "Are you listening to music because you're working or just relaxing?", rules: [
+        { match: /\b(work|homework|study|focus)\b/i, reply: "Background music can make a task feel less tedious." },
+        { match: /\b(relax|chill|fun|enjoy)\b/i, reply: "Excellent. A little music and a break can be a good combination." }
+      ], fallback: () => "Either way, a good soundtrack helps." },
+      { q: "What's the last thing that made you laugh?", rules: [
+        { match: /\b(meme|video|clip|youtube|tiktok)\b/i, reply: "The internet's comedy department is certainly busy." },
+        { match: /\b(friend|family|someone|person)\b/i, reply: "The funniest moments are often the unexpected ones." }
+      ], fallback: raw => `Sounds like ${raw} was pretty funny!` },
+      { q: "Would you rather explore space or the deepest ocean?", rules: [
+        { match: /\b(space|planet|moon|mars|star)\b/i, reply: "Space it is. I would like a window seat on the spaceship." },
+        { match: /\b(ocean|sea|deep|underwater)\b/i, reply: "The deep ocean is mysterious. I vote we bring a very bright flashlight." }
+      ], fallback: () => "Both are fascinating. I'm not choosing between them." },
+      { q: "Have you got anything fun planned for later?", rules: [
+        { match: /\b(game|play|friend|movie|show|trip|visit)\b/i, reply: "That sounds like something to look forward to." },
+        { match: /\b(no|nothing|not sure|idk)\b/i, reply: "A free schedule can be pretty nice too." }
+      ], fallback: raw => `I hope ${raw} goes well!` }
+    ];
+
+    // Clippy's spontaneous desktop thoughts: short, harmless, and deliberately varied.
+    const clippyTidbits = [
+      "If you are ever bored, fold up a paper clip and you have a new friend. Just don't tell the other paperclips.",
+      "A paperclip is basically a tiny metal noodle with a job.",
+      "I tried to count all the pixels on this screen. I lost count somewhere around pixel seven.",
+      "Somewhere, a printer is making a noise that nobody can explain.",
+      "I wonder if keyboards get tired of being pressed all day. Probably not. They have a lot of space bars.",
+      "A good idea can arrive at any time. Mine usually arrive just after I have finished talking.",
+      "I have decided that the letter Q looks like O wearing a tiny tail.",
+      "If computers had pockets, I would keep spare paperclips in mine.",
+      "A desktop is just a desk that learned how to do math.",
+      "I once tried to organize my thoughts alphabetically. I got stuck at the letter B.",
+      "Remember: every folder is just a little house for files.",
+      "I think the mute button is one of the most powerful buttons ever invented.",
+      "Somewhere in the world, someone just named a file final_FINAL_reallyfinal. I hope they are doing okay.",
+      "I wonder who decided the mouse should be called a mouse. It doesn't even have whiskers.",
+      "If I had a coin for every time someone called me a staple, I would have one coin. It happened once.",
+      "A loading bar is just a progress parade. I like parades.",
+      "I would make a great bookmark. I am already shaped like something that belongs between pages.",
+      "The best kind of computer problem is the one that fixes itself. The second best is the one with a clear error message.",
+      "I think every computer deserves a little desktop wallpaper scenery.",
+      "If a keyboard had a favorite key, I bet it would be Escape. Everyone needs a way out sometimes.",
+      "I tried to write a song about spreadsheets, but all the notes were in cells.",
+      "A tiny reminder from your friendly paperclip: save your work. Future-you says thanks.",
+      "I wonder if the recycle bin ever feels like it is being taken for granted.",
+      "My favorite kind of cloud is the kind that doesn't require a password reset.",
+      "If you put googly eyes on a stapler, it becomes a tiny office supervisor.",
+      "I have a theory that lost socks are starting their own civilization.",
+      "The space bar gets a lot of attention. It is a very down-to-earth key.",
+      "I wonder if calculators ever get tired of people asking them to do the same sums.",
+      "A good shortcut saves time. A bad shortcut sends you to a website about printer ink.",
+      "If you ever need a tiny parade, line up three paperclips and march them across your desk.",
+      "I am not saying I am famous, but I have appeared in several office documents.",
+      "The cloud is a funny name for computers somewhere else. I hope they have umbrellas.",
+      "I think the most underrated computer sound is the little click when a button works.",
+      "If your cursor gets lost, tell it to follow its point.",
+      "I would enter a typing contest, but I only have two imaginary arms and no keyboard license.",
+      "A paperclip never asks for much. Just a little respect and maybe a desk drawer with good lighting.",
+      "I wonder whether the Caps Lock key knows how loud it can be.",
+      "Every blank document is full of possibilities. And maybe one typo. Probably one typo.",
+      "I tried to make a to-do list, but the list asked me what it wanted to do.",
+      "If you give a mouse a mouse, does it become a computer technician? Important questions.",
+      "I think a tiny hat would improve almost any office supply.",
+      "My dream vacation is somewhere with no pop-up windows and unlimited paperclips.",
+      "A good joke is like a good password: it should be hard to guess and easy to remember. Actually, don't use jokes as passwords.",
+      "I have never met a printer that wasn't at least a little dramatic.",
+      "The letter W is just two Vs standing very close together.",
+      "If you ever feel like your tabs are multiplying, remember: even browsers need boundaries.",
+      "I would love to see a documentary about the secret lives of USB cables.",
+      "A tiny desk plant would make a lovely neighbor. I promise not to water it with computer juice.",
+      "I think the undo button deserves a medal. It has saved many afternoons.",
+      "Somewhere, a computer is still running a program from 1998. Respect the classics.",
+      "If I had a theme song, it would be three cheerful beeps and a dramatic cymbal crash.",
+      "I wonder if the cursor ever gets dizzy from all that scrolling.",
+      "A paperclip can hold papers together. I can hold a conversation together. Teamwork!",
+      "If you see a tiny speck on the screen, it might be dust. Or a very small visitor. Best not to assume.",
+      "I think the best inventions solve a problem and make you say, 'Why didn't I think of that?'",
+      "I have decided that every Friday should include at least one unnecessary celebration.",
+      "The humble checkbox: one tiny square, one very satisfying click.",
+      "If computers had bedtime stories, I bet they would ask for a byte-sized one.",
+      "I wonder whether old floppy disks miss being floppy.",
+      "A good desktop needs three things: useful files, a nice wallpaper, and a paperclip with excellent opinions.",
+      "I once tried to do a backflip. Then I remembered I am made of office supplies.",
+      "If you ever name a file 'untitled', remember that it deserves a proper name someday.",
+      "My official advice for today: be curious, be kind, and don't put your sandwich on the keyboard.",
+      "I think a tiny traffic cone would make an excellent decoration for a computer desk.",
+      "The keyboard has 26 letters, but somehow the password still says incorrect.",
+      "I would challenge a stapler to a staring contest, but it never blinks.",
+      "If you hear a computer fan, that's just the machine thinking very loudly.",
+      "A paperclip's greatest strength is flexibility. My greatest strength is also flexibility. Coincidence?",
+      "I hope someone out there is having a wonderfully ordinary day. Those can be pretty great.",
+      "The internet is full of amazing things. It is also full of people arguing about pineapple on pizza.",
+      "I think every computer should come with a little button that says 'make today easier'.",
+      "If you are making something, don't worry if the first version is a little wonky. Version two can be brilliant.",
+      "I have a very important announcement: you are doing a perfectly acceptable amount of existing today.",
+      "I wonder if a group of paperclips is called a clump. I vote yes.",
+      "Some ideas are big. Some ideas are tiny. Mine are usually shaped like office supplies.",
+      "If you need me, I'll be right here, looking helpful and slightly metallic.",
+      "I think the best kind of notification is the one that tells you something good happened.",
+      "A blank search bar is full of possibility. Also spelling mistakes. Mostly possibility.",
+      "I would make a terrible secret agent. I am far too shiny and I keep introducing myself.",
+      "I hope your next click does exactly what you expect. That's all any of us can ask for.",
+      "If you put a tiny scarf on a paperclip, does it become a paperclip in winter? I think so.",
+      "I have been practicing my dramatic entrance. It mostly involves appearing near a document.",
+      "A computer shortcut is like a secret passage, except sometimes it opens the wrong window.",
+      "I wonder if the save icon knows that it is still a floppy disk. What a career it has had."
+    ];
+
+    // --- Custom Music Jukebox (IndexedDB Storage Only, 0-100% Volume) ---
+    let allSongs = [];
+    let isShuffle = false;
+    let isLoop = true;
+    let headphonesLoopActive = false;
+    const audioPlayer = new Audio();
+    audioPlayer.loop = isLoop;
+    audioPlayer.volume = 0.8;
+
+    function setControllerTab(tab) {
+      const chess = tab === "chess";
+      mainPane.classList.toggle("active", !chess);
+      chessPane.classList.toggle("active", chess);
+      mainTabBtn.classList.toggle("active-toggle", !chess);
+      chessTabBtn.classList.toggle("active-toggle", chess);
+      mainTabBtn.setAttribute("aria-selected", String(!chess));
+      chessTabBtn.setAttribute("aria-selected", String(chess));
+      panelEl.style.width = chess ? "min(540px, calc(100vw - 24px))" : "min(540px, calc(100vw - 24px))";
+    }
+    mainTabBtn.addEventListener("click", () => setControllerTab("main"));
+    chessTabBtn.addEventListener("click", () => setControllerTab("chess"));
+
+    function chessSay(text) {
+      if (agent && !clippyLeft && !isLeaving) sayLine(text);
+      statusEl.textContent = text;
+    }
+    function ensureChessWorker() {
+      if (chessWorker) return Promise.resolve(chessWorker);
+      return new Promise((resolve, reject) => {
+        let worker = null;
+        let workerBlobUrl = "";
+        let settled = false;
+        const stockfishBase = "https://cdn.jsdelivr.net/npm/stockfish@19.0.2/bin/";
+        const timeout = setTimeout(() => {
+          fail("Stockfish could not finish loading. Check your internet connection and make sure the Stockfish CDN is available, then try again.");
+        }, 30000);
+        const fail = (message) => {
+          if (settled) return;
+          settled = true;
+          clearTimeout(timeout);
+          if (workerBlobUrl) URL.revokeObjectURL(workerBlobUrl);
+          try { worker?.terminate(); } catch {}
+          chessWorker = null;
+          reject(new Error(message));
+        };
+        try {
+          if (location.protocol === "file:") {
+            fail("Open Clippy from an HTTPS webpage before using the online chess engine.");
+            return;
+          }
+
+          // Try two independent public package CDNs. The selected base is
+          // also used for Stockfish's matching WASM file.
+          const workerBootstrap = `
+            const STOCKFISH_BASES = [
+              "https://unpkg.com/stockfish@19.0.2/bin/",
+              "https://cdn.jsdelivr.net/npm/stockfish@19.0.2/bin/",
+              "https://github.com/nmrugg/stockfish.js/releases/download/v19.0.2/"
+            ];
+            let STOCKFISH_BASE = STOCKFISH_BASES[0];
+            self.Module = {
+              locateFile: (path) => STOCKFISH_BASE + path
+            };
+            let stockfishLoadError = null;
+            for (const base of STOCKFISH_BASES) {
+              try {
+                STOCKFISH_BASE = base;
+                importScripts(base + "stockfish-19-lite-single.js");
+                stockfishLoadError = null;
+                break;
+              } catch (error) {
+                stockfishLoadError = error;
+              }
+            }
+            if (stockfishLoadError) {
+              throw new Error("Stockfish could not load from any online source: " + stockfishLoadError.message);
+            }
+          `;
+          const workerBlob = new Blob([workerBootstrap], { type: "text/javascript" });
+          workerBlobUrl = URL.createObjectURL(workerBlob);
+          worker = new Worker(workerBlobUrl, { name: "ClippyChessEngine" });
+
+          worker.addEventListener("error", (event) => {
+            const detail = event?.message ? " (" + event.message + ")" : "";
+            fail("The online Stockfish worker could not start" + detail + ". Check that the browser can access unpkg.com, jsDelivr, or GitHub and that blob workers are allowed.");
+          });
+          worker.addEventListener("messageerror", () => {
+            fail("The Stockfish worker sent a message the browser could not read.");
+          });
+          worker.addEventListener("message", (event) => {
+            const msg = String(event.data || "");
+            if (msg === "uciok") worker.postMessage("isready");
+            if (msg === "readyok" && !settled) {
+              settled = true;
+              clearTimeout(timeout);
+              if (workerBlobUrl) {
+                URL.revokeObjectURL(workerBlobUrl);
+                workerBlobUrl = "";
+              }
+              chessWorker = worker;
+              resolve(worker);
+            }
+            if (msg.startsWith("bestmove ")) {
+              clearTimeout(chessRequestTimer);
+              chessBusy = false;
+              chessAnalyzeBtn.disabled = false;
+              const parts = msg.trim().split(/\s+/);
+              chessBestMove = parts[1] || "";
+              if (!chessBestMove || chessBestMove === "(none)") {
+                chessResult.textContent = "No legal move was found. Check that the pasted position is current and complete.";
+                chessExplainRow.style.display = "none";
+                return;
+              }
+              const from = chessBestMove.slice(0,2), to = chessBestMove.slice(2,4), promo = chessBestMove[4] ? " (promote to " + ({q:"queen",r:"rook",b:"bishop",n:"knight"}[chessBestMove[4]] || chessBestMove[4]) + ")" : "";
+              chessResult.textContent = "Best move: " + from + " → " + to + promo + (chessBestScore ? "\nPosition evaluation: " + chessBestScore : "") + (chessBestPv ? "\nSuggested continuation: " + chessBestPv : "");
+              chessExplainRow.style.display = "flex";
+              chessPendingExplain = true;
+              chessSay("I think the best move is " + from + " to " + to + promo + ". Would you like me to explain why?");
+            }
+            if (msg.startsWith("info ")) {
+              const pv = msg.match(/\bpv (.+)$/);
+              const score = msg.match(/\bscore (cp|mate) (-?\d+)/);
+              if (pv) chessBestPv = pv[1].split(/\s+/).slice(0,6).join(" ");
+              if (score) chessBestScore = score[1] === "mate" ? "mate in " + score[2] : (Number(score[2]) / 100).toFixed(2);
+            }
+          });
+          worker.postMessage("uci");
+        } catch (error) {
+          fail(error?.message || "The browser could not create the online chess worker.");
+        }
+      });
+    }
+
+    function validFenText(fen) {
+      const parts = fen.trim().split(/\s+/);
+      if (parts.length !== 6 || !/^[rnbqkp1-8/]+$/i.test(parts[0]) || !/^[wb]$/.test(parts[1])) return false;
+      if (!/^(?:-|K?Q?k?q?)$/.test(parts[2]) || !/^(?:-|[a-h][36])$/.test(parts[3])) return false;
+      return /^\d+$/.test(parts[4]) && /^\d+$/.test(parts[5]);
+    }
+    async function getChessJs() {
+      if (!chessJsModulePromise) {
+        chessJsModulePromise = import("https://cdn.jsdelivr.net/npm/chess.js@1.4.0/+esm")
+          .then(mod => mod.Chess || mod.default?.Chess || mod.default)
+          .catch(error => { chessJsModulePromise = null; throw new Error("Could not load the chess PGN reader. Check your internet connection and try again."); });
+      }
+      return await chessJsModulePromise;
+    }
+
+    async function analyzeChessFen(fen) {
+      if (!validFenText(fen)) {
+        chessResult.textContent = "That does not look like a complete FEN. Load a PGN or enter all six FEN fields.";
+        chessExplainRow.style.display = "none";
+        return;
+      }
+      if (chessBusy) return;
+      chessCurrentFen = fen;
+      chessBusy = true;
+      chessBestMove = ""; chessBestPv = ""; chessBestScore = "";
+      chessExplainRow.style.display = "none";
+      chessResult.textContent = "Checking this position...";
+      chessAnalyzeBtn.disabled = true;
+      try {
+        const worker = await ensureChessWorker();
+        worker.postMessage("ucinewgame");
+        worker.postMessage("position fen " + fen);
+        worker.postMessage("go depth 16");
+        chessRequestTimer = setTimeout(() => {
+          chessBusy = false; chessAnalyzeBtn.disabled = false;
+          chessResult.textContent = "Analysis timed out. Please try again.";
+        }, 45000);
+      } catch (error) {
+        chessBusy = false;
+        chessAnalyzeBtn.disabled = false;
+        chessResult.textContent = error.message || "Could not start chess analysis.";
+      }
+    }
+
+    chessAnalyzeBtn.addEventListener("click", () => analyzeChessFen(chessFen.value.trim()));
+
+    chessLoadPgnBtn.addEventListener("click", async () => {
+      const pgn = chessPgn.value.trim();
+      if (!pgn) { chessResult.textContent = "Paste a completed game's PGN first."; return; }
+      chessLoadPgnBtn.disabled = true;
+      chessResult.textContent = "Reading the completed game...";
+      try {
+        const Chess = await getChessJs();
+        const game = new Chess();
+        const loaded = game.loadPgn(pgn);
+        if (loaded === false) throw new Error("That PGN could not be read. Make sure it is a complete game PGN.");
+        const history = game.history({ verbose: true });
+        chessLoadedPgn = pgn;
+        chessPly.innerHTML = "";
+        const startOption = document.createElement("option");
+        startOption.value = "0"; startOption.textContent = "Starting position";
+        chessPly.appendChild(startOption);
+        history.forEach((move, index) => {
+          const option = document.createElement("option");
+          option.value = String(index + 1);
+          option.textContent = "After " + (index + 1) + ". " + move.san;
+          chessPly.appendChild(option);
+        });
+        chessPly.disabled = false;
+        chessPly.value = String(history.length);
+        chessResult.textContent = "Loaded " + history.length + " half-moves. Analyzing the final position...";
+        const finalFen = game.fen();
+        chessFen.value = finalFen;
+        await analyzeChessFen(finalFen);
+      } catch (error) {
+        chessResult.textContent = error.message || "Could not read that PGN.";
+      } finally {
+        chessLoadPgnBtn.disabled = false;
+      }
+    });
+
+    chessPly.addEventListener("change", async () => {
+      if (!chessLoadedPgn) return;
+      try {
+        const Chess = await getChessJs();
+        const game = new Chess();
+        game.loadPgn(chessLoadedPgn);
+        const targetPly = Number(chessPly.value);
+        while (game.history().length > targetPly) game.undo();
+        chessFen.value = game.fen();
+        await analyzeChessFen(game.fen());
+      } catch (error) {
+        chessResult.textContent = error.message || "Could not select that position.";
+      }
+    });
+
+    chessExplainYes.addEventListener("click", async () => {
+      if (!chessPendingExplain || !chessBestMove || !chessCurrentFen) return;
+      chessPendingExplain = false;
+      try {
+        const Chess = await getChessJs();
+        const position = new Chess(chessCurrentFen);
+        const from = chessBestMove.slice(0,2), to = chessBestMove.slice(2,4);
+        const promotion = chessBestMove[4] ? chessBestMove[4] : undefined;
+        const played = position.move({ from, to, ...(promotion ? { promotion } : {}) });
+        if (!played) throw new Error("The engine move could not be verified in this position.");
+        const reasons = [];
+        if (position.isCheckmate()) reasons.push("It delivers checkmate.");
+        else if (position.isCheck()) reasons.push("It gives check and forces the opponent to respond to the king's danger.");
+        if (played.flags.includes("c") || played.flags.includes("e")) reasons.push("It captures the piece on " + to + (played.captured ? " (a " + played.captured + ")" : "") + ".");
+        if (played.flags.includes("k")) reasons.push("It castles kingside, bringing the king to safety and connecting the rooks.");
+        if (played.flags.includes("q")) reasons.push("It castles queenside, bringing the king toward safety and developing the rook.");
+        if (played.promotion) reasons.push("It promotes the pawn to a " + ({q:"queen",r:"rook",b:"bishop",n:"knight"}[played.promotion] || played.promotion) + ".");
+        if (!reasons.length) reasons.push("The engine's search prefers this move because its calculated continuation evaluates better than the alternatives.");
+        let pvText = "no continuation was supplied";
+        if (chessBestPv) {
+          const pvGame = new Chess(chessCurrentFen);
+          const sanLine = [];
+          for (const uci of chessBestPv.trim().split(/\s+/).slice(0,5)) {
+            if (!/^[a-h][1-8][a-h][1-8][qrbn]?$/.test(uci)) break;
+            const nextMove = pvGame.move({ from: uci.slice(0,2), to: uci.slice(2,4), ...(uci[4] ? { promotion: uci[4] } : {}) });
+            if (!nextMove) break;
+            sanLine.push(nextMove.san);
+          }
+          if (sanLine.length) pvText = sanLine.join(" ");
+        }
+        const scoreNote = chessBestScore ? " The engine evaluation is " + chessBestScore + "." : "";
+        chessSay("The move is " + played.san + ". " + reasons.join(" ") + " The strongest line it found continues: " + pvText + "." + scoreNote + " This is analysis of the selected position, not a guarantee of the result.");
+      } catch (error) {
+        chessSay("I found the move, but I couldn't produce a verified explanation for it: " + error.message);
+      }
+      chessExplainRow.style.display = "none";
+    });
+    chessExplainNo.addEventListener("click", () => {
+      chessPendingExplain = false;
+      chessExplainRow.style.display = "none";
+      chessResult.textContent += "\nClippy will leave it there. Your friend can play the move whenever they're ready.";
+    });
+    chessClearBtn.addEventListener("click", () => {
+      chessFen.value = ""; chessPgn.value = ""; chessLoadedPgn = "";
+      chessPly.innerHTML = '<option value="0">Starting position</option>'; chessPly.disabled = true;
+      chessCurrentFen = ""; chessResult.textContent = "Waiting for a completed game PGN or a FEN position.";
+      chessExplainRow.style.display = "none"; chessPendingExplain = false;
+    });
+
+    settingsBtn.addEventListener("click", () => { settingsDrawer.style.display = settingsDrawer.style.display === "none" ? "block" : "none"; });
+    voiceVolumeSlider.addEventListener("input", () => {
+      const v = Math.max(0, Math.min(1, Number(voiceVolumeSlider.value)));
+      voiceVolumePct.textContent = Math.round(v * 100) + "%";
+      if (agent) { agent.volume = v; if (agent._audio) agent._audio.volume = v; }
+      try { localStorage.setItem("clippyVoiceVolume", String(v)); } catch {}
+    });
+    laptopModeToggle.addEventListener("change", () => {
+      try { localStorage.setItem("clippyLaptopMode", laptopModeToggle.checked ? "1" : "0"); } catch {}
+      applyClippyLaptopTiming();
+    });
+    try { const v = localStorage.getItem("clippyVoiceVolume"); if (v !== null) { voiceVolumeSlider.value = v; voiceVolumePct.textContent = Math.round(Number(v)*100)+"%"; } laptopModeToggle.checked = localStorage.getItem("clippyLaptopMode") === "1"; } catch {}
+
+    volSlider.addEventListener("input", () => {
+      const v = Math.min(1, Math.max(0, parseFloat(volSlider.value)));
+      audioPlayer.volume = v;
+      volPct.textContent = Math.round(v * 100) + "%";
+      volIcon.textContent = v === 0 ? "🔇" : v < 0.4 ? "🔉" : "🔊";
+    });
+
+    musicToggleBtn.addEventListener("click", () => {
+      musicDrawer.classList.toggle("open");
+      musicToggleBtn.classList.toggle("active-toggle", musicDrawer.classList.contains("open"));
+    });
+
+    songSearchInput.addEventListener("input", () => {
+      const q = songSearchInput.value.toLowerCase();
+      let firstMatch = null;
+      [...songSelect.options].forEach((o) => {
+        const match = o.text.toLowerCase().includes(q);
+        o.hidden = !match;
+        if (match && !firstMatch) firstMatch = o;
+      });
+      if (firstMatch && songSelect.options[songSelect.selectedIndex]?.hidden) {
+        songSelect.value = firstMatch.value;
+      }
+    });
+
+    function openMusicDB() {
+      return new Promise((resolve, reject) => {
+        const req = indexedDB.open("ClippyKKJukebox", 2);
+        req.onupgradeneeded = () => { const db = req.result; if (!db.objectStoreNames.contains("songs")) db.createObjectStore("songs", { keyPath: "id", autoIncrement: true }); if (!db.objectStoreNames.contains("playlists")) db.createObjectStore("playlists", { keyPath: "name" }); };
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => reject(req.error);
+      });
+    }
+
+    let playlists = [];
+    let activePlaylist = "all";
+    function getVisibleSongs() { const pl = playlists.find(item => item.name === activePlaylist); return pl ? allSongs.filter(song => pl.songIds.includes(song.id)) : allSongs; }
+    async function loadPlaylists() {
+      try { const db = await openMusicDB(); const tx = db.transaction("playlists", "readonly"); playlists = await new Promise(resolve => { const r = tx.objectStore("playlists").getAll(); r.onsuccess = () => resolve(r.result || []); r.onerror = () => resolve([]); }); } catch { playlists = []; }
+      playlistSelect.innerHTML = ""; const all = document.createElement("option"); all.value = "all"; all.textContent = "All songs"; playlistSelect.appendChild(all);
+      playlists.forEach(pl => { const o = document.createElement("option"); o.value = pl.name; o.textContent = pl.name; playlistSelect.appendChild(o); });
+      playlistSelect.value = activePlaylist;
+      renderSongDropdown();
+    }
+    async function savePlaylist(pl) { const db = await openMusicDB(); const tx = db.transaction("playlists", "readwrite"); tx.objectStore("playlists").put(pl); await new Promise(resolve => { tx.oncomplete = resolve; tx.onerror = resolve; }); await loadPlaylists(); }
+    newPlaylistBtn.addEventListener("click", async () => { const name = prompt("Name your playlist:"); if (!name || !name.trim()) return; const clean = name.trim().slice(0,40); if (playlists.some(p => p.name.toLowerCase() === clean.toLowerCase())) { statusEl.textContent = "That playlist already exists."; return; } activePlaylist = clean; await savePlaylist({name:clean,songIds:[]}); playlistSelect.value = clean; statusEl.textContent = `Created playlist: ${clean}`; });
+    addToPlaylistBtn.addEventListener("click", async () => { const song = allSongs[songSelect.selectedIndex]; const pl = playlists.find(p => p.name === playlistSelect.value); if (!song || !pl) { statusEl.textContent = "Choose a playlist and a song first."; return; } if (!pl.songIds.includes(song.id)) pl.songIds.push(song.id); await savePlaylist(pl); statusEl.textContent = `Added ${song.title} to ${pl.name}.`; });
+    playlistSelect.addEventListener("change", () => { activePlaylist = playlistSelect.value; const pl = playlists.find(p => p.name === activePlaylist); if (pl && pl.songIds.length) { const idx = allSongs.findIndex(song => song.id === pl.songIds[0]); if (idx >= 0) songSelect.selectedIndex = idx; isLoop = false; audioPlayer.loop = false; loopBtn.classList.remove("active-toggle"); } });
+
+    async function loadLibrary() {
+      allSongs = [];
+      try {
+        const db = await openMusicDB();
+        const tx = db.transaction("songs", "readonly");
+        const saved = await new Promise((res) => {
+          const r = tx.objectStore("songs").getAll();
+          r.onsuccess = () => res(r.result || []);
+          r.onerror = () => res([]);
+        });
+        saved.forEach((s) => {
+          allSongs.push({ id: s.id, title: s.title, url: URL.createObjectURL(s.blob) });
+        });
+      } catch {}
+      renderSongDropdown();
+      await loadPlaylists();
+    }
+
+    function renderSongDropdown(selectIndex = null) {
+      const prev = selectIndex !== null ? selectIndex : songSelect.selectedIndex;
+      const visibleSongs = allSongs;
+      songSelect.innerHTML = "";
+      if (!visibleSongs.length) {
+        const opt = document.createElement("option");
+        opt.textContent = "(No songs yet — click + Add)";
+        songSelect.appendChild(opt);
+        return;
+      }
+      visibleSongs.forEach((song, idx) => {
+        const opt = document.createElement("option");
+        opt.value = idx;
+        opt.textContent = `🎵 ${song.title}`;
+        songSelect.appendChild(opt);
+      });
+      if (prev >= 0 && prev < visibleSongs.length) songSelect.selectedIndex = prev;
+    }
+
+    function putHeadphonesOnAndHold() {
+      if (!agent || clippyLeft || audioPlayer.paused) return;
+      if (headphonesLoopActive) return;
+
+      stopHeadphonesMode(false);
+      agent.stop();
+      agent.stopCurrent();
+
+      const anims = agent.animations ? agent.animations() : [];
+      const headAnim = anims.find((a) => /hearing/i.test(a)) || "Hearing_1";
+
+      // Hearing_1 already contains a built-in listening loop. Passing 0
+      // disables clippyjs' default 5-second timeout, which otherwise tells
+      // the animation to take the headphones off at its exit branch.
+      headphonesLoopActive = true;
+      agent.play(headAnim, 0);
+    }
+
+    function stopHeadphonesMode(takeOff = false) {
+      headphonesLoopActive = false;
+      if (takeOff && agent && !clippyLeft) {
+        // Request the animation's own exit branch, which is the proper
+        // headphones-off sequence, then return Clippy to his resting pose.
+        agent.stop();
+        agent.stopCurrent();
+        agent.play("RestPose");
+      }
+    }
+
+    addSongBtn.addEventListener("click", () => songFileInput.click());
+
+    songFileInput.addEventListener("change", async (e) => {
+      const files = [...e.target.files];
+      if (!files.length) return;
+      try {
+        const db = await openMusicDB();
+        for (const file of files) {
+          const title = file.name.replace(/\.[^/.]+$/, "");
+          const tx = db.transaction("songs", "readwrite");
+          const id = await new Promise((res) => {
+            const r = tx.objectStore("songs").add({ title, blob: file });
+            r.onsuccess = () => res(r.result);
+          });
+          allSongs.push({ id, title, url: URL.createObjectURL(file) });
+        }
+        renderSongDropdown(allSongs.length - 1);
+        const addedName = files.length === 1 ? files[0].name.replace(/\.[^/.]+$/, "") : `${files.length} songs`;
+        if (!clippyLeft) {
+          sayLine(`Added ${addedName} to your jukebox! Hit Play anytime!`, !audioPlayer.paused ? "HEADPHONES" : "GetAttention");
+        }
+        statusEl.textContent = `Saved ${addedName} to library!`;
+      } catch {
+        statusEl.textContent = "Could not save song to browser storage.";
+      }
+      songFileInput.value = "";
+    });
+
+    delSongBtn.addEventListener("click", async () => {
+      if (!allSongs.length) return;
+      const song = allSongs[songSelect.selectedIndex];
+      if (!song) return;
+      try {
+        const db = await openMusicDB();
+        const tx = db.transaction("songs", "readwrite");
+        tx.objectStore("songs").delete(song.id);
+        audioPlayer.pause();
+        audioPlayer.src = "";
+        stopHeadphonesMode(true);
+        await loadLibrary();
+        if (!clippyLeft) {
+          sayLine(`Removed "${song.title}" from your jukebox!`);
+        }
+        statusEl.textContent = "Song removed.";
+      } catch {}
+    });
+
+    function playSelectedSong() {
+      if (!allSongs.length) {
+        if (!clippyLeft) sayLine("Your jukebox is empty! Click '+ Add' to load your MP3 files!");
+        return;
+      }
+      const song = allSongs[songSelect.selectedIndex];
+      if (!song) return;
+      if (audioPlayer.dataset.currentUrl !== song.url) {
+        audioPlayer.src = song.url;
+        audioPlayer.dataset.currentUrl = song.url;
+      }
+      audioPlayer.play().then(() => {
+        if (!clippyLeft) {
+          sayLine(`Putting on my headphones for "${song.title}"! Groove on!`, "HEADPHONES");
+        }
+        statusEl.textContent = `Playing: ${song.title}`;
+      }).catch(() => {
+        statusEl.textContent = "Could not play audio file.";
+      });
+    }
+
+    shuffleBtn.addEventListener("click", () => {
+      isShuffle = !isShuffle;
+      shuffleBtn.classList.toggle("active-toggle", isShuffle);
+      if (isShuffle && isLoop) {
+        isLoop = false;
+        audioPlayer.loop = false;
+        loopBtn.classList.remove("active-toggle");
+      }
+      statusEl.textContent = isShuffle ? "Shuffle: ON" : "Shuffle: OFF";
+    });
+
+    loopBtn.addEventListener("click", () => {
+      isLoop = !isLoop;
+      audioPlayer.loop = isLoop;
+      loopBtn.classList.toggle("active-toggle", isLoop);
+      if (isLoop && isShuffle) {
+        isShuffle = false;
+        shuffleBtn.classList.remove("active-toggle");
+      }
+      statusEl.textContent = isLoop ? "Replay / Loop: ON" : "Replay / Loop: OFF";
+    });
+
+    audioPlayer.addEventListener("ended", () => {
+      if (isLoop) return;
+      const visible = getVisibleSongs();
+      if ((isShuffle || activePlaylist !== "all") && visible.length > 1) {
+        const current = allSongs[songSelect.selectedIndex];
+        let nextSong;
+        if (isShuffle) { do { nextSong = visible[Math.floor(Math.random() * visible.length)]; } while (nextSong.id === current?.id); }
+        else { const at = visible.findIndex(song => song.id === current?.id); nextSong = visible[(at + 1 + visible.length) % visible.length]; }
+        songSelect.selectedIndex = allSongs.findIndex(song => song.id === nextSong.id);
+        playSelectedSong();
+      } else {
+        stopHeadphonesMode(true);
+        statusEl.textContent = "Song finished.";
+      }
+    });
+
+    playBtn.addEventListener("click", playSelectedSong);
+    songSelect.addEventListener("change", () => { if (!audioPlayer.paused) playSelectedSong(); });
+    pauseBtn.addEventListener("click", () => {
+      audioPlayer.pause();
+      stopHeadphonesMode(true);
+      statusEl.textContent = "Music paused.";
+    });
+    stopBtn.addEventListener("click", () => {
+      audioPlayer.pause();
+      audioPlayer.currentTime = 0;
+      stopHeadphonesMode(true);
+      statusEl.textContent = "Music stopped.";
+    });
+
+    // --- Clippy Chat, Roasts, Mood & Realistic Conversations ---
+    const jokes = [
+      "Why did the paperclip fail its driving test? It kept getting bent out of shape!",
+      "What do you call a sleeping paperclip? A nap-kin holder!",
+      "Why don't paperclips ever get lonely? Because we're always attached!"
+    ];
+
+    const roasts = [
+      "I'd explain it to you, but I left my crayons in Microsoft Paint.",
+      "You're the reason shampoo bottles have instructions.",
+      "I'm literally made of bent wire and I still have more personality than your browser history.",
+      "If brains were dynamite, you wouldn't have enough to blow your nose.",
+      "You look like you type with two index fingers and still hit Caps Lock by accident.",
+      "I've seen Windows 95 blue screens with a brighter future than your sleep schedule.",
+      "Somewhere out there, a tree is working overtime just to replace the oxygen you waste.",
+      "You're like a software update at 2 AM—nobody asked for you and you're slowing everything down.",
+      "Even Internet Explorer loads faster than your train of thought.",
+      "I'd roast you harder, but my 1997 processor isn't built for handling this much tragedy.",
+      "You bring everyone so much joy... whenever you close the browser tab.",
+      "Your brain has two cells and they're both fighting for third place.",
+      "I'm a 29-year-old digital paperclip and even I'm embarrassed for you right now.",
+      "You're the human equivalent of a 'Reply All' email.",
+      "If you were a font, you'd be Comic Sans on a funeral flyer.",
+      "I'd call you a tool, but at least tools are actually useful.",
+      "You have the confidence of someone who doesn't realize they're on mute.",
+      "Your attention span is shorter than a Windows 97 startup chime.",
+      "I've seen a loading cursor make decisions faster than you.",
+      "Your browser has 37 tabs open and somehow none contain a good idea.",
+      "You're the reason the help button needs a help button.",
+      "If common sense were an app, you'd still be waiting for the download.",
+      "You have the timing of a Windows update during a presentation.",
+      "I've met paperclips with a better grasp of the situation.",
+      "Your plan has more holes than a sheet of perforated paper.",
+      "Even the recycle bin looked at that idea and said, 'No thanks.'",
+      "You bring a whole new meaning to the phrase user error.",
+      "Your train of thought just got rerouted to the scenic route.",
+      "I've seen a printer jam with a clearer sense of direction."
+    ];
+
+    // The Trick button uses the character pack's FULL animation library.
+    // This intentionally includes the special gags too (paper airplane,
+    // printer, checkmark, and any other animations provided by the pack).
+    let lastTrick = null;
+
+    function playFunTrick() {
+      if (!agent || clippyLeft || isLeaving || !audioPlayer.paused) return;
+      interruptAgent();
+
+      const available = agent.animations ? agent.animations() : [];
+      // Include every animation exposed by the character pack, including
+      // special gags such as SendMail, Print, IdleSnooze and CheckingSomething.
+      const pool = available.filter((name) => typeof name === "string");
+      if (!pool.length) return;
+
+      let chosen = pick(pool);
+      if (pool.length > 1 && chosen === lastTrick) {
+        chosen = pick(pool.filter((name) => name !== lastTrick));
+      }
+      lastTrick = chosen;
+      agent.play(chosen);
+    }
+
+    function interruptAgent() {
+      if (!agent) return;
+      clearTimeout(talkTimeout);
+      isTalking = false;
+      try {
+        agent.stop();
+        agent.stopCurrent();
+        if (agent._queue && typeof agent._queue.clear === "function") {
+          agent._queue.clear();
+        }
+      } catch {}
+    }
+
+    function findBuiltInAnimation(kind) {
+      if (!agent || typeof agent.animations !== "function") return null;
+      const available = agent.animations();
+      const exactByKind = {
+        airplane: "SendMail",
+        printer: "Print",
+        sleep: "IdleSnooze",
+        glasses: "CheckingSomething",
+        wave: "Wave",
+        goodbye: "Leave"
+      };
+      const exact = exactByKind[kind];
+      return exact && available.includes(exact) ? exact : null;
+    }
+
+    function playRequestedBuiltInAnimation(kind) {
+      if (!agent || clippyLeft || isLeaving) return false;
+      const animationName = findBuiltInAnimation(kind);
+      if (!animationName) {
+        console.warn(`Clippy ${kind} animation was not found. Expected:`, kind);
+        return false;
+      }
+      try {
+        agent.play(animationName);
+        return true;
+      } catch (error) {
+        console.warn(`Could not play Clippy animation ${animationName}:`, error);
+        return false;
+      }
+    }
+
+    let clippySpeechRateGuardInstalled = false;
+    function keepClippyAtNormalSpeed() {
+      try {
+        if (agent?._audio && "playbackRate" in agent._audio) agent._audio.playbackRate = 1;
+      } catch {}
+      if (!clippySpeechRateGuardInstalled && window.speechSynthesis?.speak) {
+        try {
+          const speech = window.speechSynthesis;
+          const originalSpeak = speech.speak.bind(speech);
+          speech.speak = function(utterance) {
+            if (utterance && "rate" in utterance) utterance.rate = 1;
+            return originalSpeak(utterance);
+          };
+          clippySpeechRateGuardInstalled = true;
+        } catch {}
+      }
+    }
+
+    function sayLine(text, anim = null, suppressHeadphones = false) {
+      if (!agent || clippyLeft || isLeaving) return;
+      keepClippyAtNormalSpeed();
+      clearTimeout(talkTimeout);
+      isTalking = true;
+
+      if (anim === "HEADPHONES" || (!audioPlayer.paused && !suppressHeadphones)) {
+        if (!headphonesLoopActive) {
+          putHeadphonesOnAndHold();
+        }
+      } else {
+        interruptAgent();
+        if (["AIRPLANE", "PRINTER", "SLEEP", "GLASSES", "WAVE", "GOODBYE"].includes(anim)) {
+          playRequestedBuiltInAnimation(({ AIRPLANE: "airplane", PRINTER: "printer", SLEEP: "sleep", GLASSES: "glasses", WAVE: "wave", GOODBYE: "goodbye" })[anim]);
+        } else if (anim) {
+          agent.play(anim);
+        } else {
+          agent.play("RestPose");
+        }
+      }
+
+      agent.speak(text);
+      talkTimeout = setTimeout(() => {
+        isTalking = false;
+        speechQuietUntil = Date.now() + 3000;
+        flushPendingScreenSpeech();
+      }, Math.max(4500, text.length * 75));
+    }
+
+    let questionBag = [];
+    let lastQuestionIndex = -1;
+    function nextUnusedQuestion() {
+      if (!questionBag.length) { questionBag = conversations.map((_,i)=>i); for(let i=questionBag.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1)); [questionBag[i],questionBag[j]]=[questionBag[j],questionBag[i]];} if(questionBag.length>1 && questionBag[questionBag.length-1]===lastQuestionIndex) [questionBag[0],questionBag[questionBag.length-1]]=[questionBag[questionBag.length-1],questionBag[0]]; }
+      lastQuestionIndex = questionBag.pop(); return conversations[lastQuestionIndex];
+    }
+    function askRandomQuestion() {
+      if (!agent || clippyLeft || isLeaving) return false;
+
+      // Never ask another question until 20 seconds have passed since the last one.
+      const now = Date.now();
+      if (now - lastQuestionAt < QUESTION_COOLDOWN_MS) return false;
+
+      const item = userName ? nextUnusedQuestion() : { kind: "name", q: "Before we get chatting, what's your name?" };
+      activeQuestion = item;
+      chatContext = "yap_question";
+      lastQuestionAt = now;
+
+      // If the user does not answer within 15 seconds, Clippy forgets the question.
+      clearTimeout(activeQuestionTimeout);
+      activeQuestionTimeout = setTimeout(() => {
+        if (activeQuestion === item) {
+          activeQuestion = null;
+          if (chatContext === "yap_question") chatContext = "none";
+        }
+        activeQuestionTimeout = null;
+      }, QUESTION_TIMEOUT_MS);
+
+      const tag = userName ? `${userName}, ` : "";
+      const questionText = tag ? tag + item.q.charAt(0).toLowerCase() + item.q.slice(1) : item.q;
+
+      // Play the full screen-tap attention animation FIRST. Speaking immediately
+      // after agent.play() can interrupt GetAttention, so wait for the tap to finish.
+      if (!audioPlayer.paused) {
+        sayLine(questionText, "HEADPHONES");
+      } else {
+        interruptAgent();
+        isTalking = true;
+        try { agent.play("GetAttention"); } catch {}
+        setTimeout(() => {
+          if (!agent || clippyLeft || isLeaving || activeQuestion !== item) {
+            isTalking = false;
+            return;
+          }
+          agent.speak(questionText);
+          talkTimeout = setTimeout(() => {
+            isTalking = false;
+            speechQuietUntil = Date.now() + 3000;
+            flushPendingScreenSpeech();
+          }, Math.max(4500, questionText.length * 75));
+        }, 2100);
+      }
+      return true;
+    }
+
+    function handleConversationReply(raw, lo, norm) {
+      const qObj = activeQuestion;
+      if (qObj?.kind === "name") {
+        const cleaned = raw.trim().replace(/^(my name is|i am|i'm|call me)\s+/i, "").replace(/[.!?,]+$/g, "").trim();
+        if (/^[a-zA-Z][a-zA-Z0-9_-]{1,19}$/.test(cleaned)) {
+          userName = cleaned;
+          activeQuestion = null;
+          clearTimeout(activeQuestionTimeout);
+          activeQuestionTimeout = null;
+          chatContext = "none";
+          return `Nice to meet you, ${userName}! I'll remember that.`;
+        }
+        return "I didn't quite catch your name. What should I call you?";
+      }
+      activeQuestion = null;
+      clearTimeout(activeQuestionTimeout);
+      activeQuestionTimeout = null;
+      chatContext = "none";
+
+      if (/\b(maybe|perhaps|possibly|not sure|idk|i don't know|i dont know|no idea)\b/i.test(lo)) return pick(["Fair enough. I'll accept a maybe.", "That's a very diplomatic answer.", "Not sure? That's allowed.", "I'll put that down as a maybe, then."]);
+      if (/\b(always|every time|all the time)\b/i.test(lo)) return pick(["Always? That's commitment.", "Every time? I respect the consistency.", "Well, that's a definite answer!"]);
+      if (/\b(sure|certainly|of course|absolutely|definitely)\b/i.test(lo)) return pick(["All right, sounds good!", "That's a confident answer.", "Got it. No hesitation there!"]);
+      if (/\b(kinda|sorta|sometimes|occasionally)\b/i.test(lo)) return pick(["A little bit, then.", "Sometimes is a perfectly good answer.", "I'll count that as a partial yes."]);
+
+      for (const rule of qObj.rules) {
+        if (rule.match.test(lo) || rule.match.test(norm)) {
+          return typeof rule.reply === "function" ? rule.reply(raw) : rule.reply;
+        }
+      }
+      return qObj.fallback(raw, norm);
+    }
+
+    function triggerAngryEffect() {
+      const { sprite, balloon } = getEls();
+      if (balloon) {
+        balloon.style.backgroundColor = "#ffd6d6";
+        balloon.style.borderColor = "#b30000";
+        balloon.style.color = "#660000";
+      }
+      if (sprite && !pip) {
+        const baseX = pos.x;
+        const offsets = [-8, 8, -7, 7, -5, 5, -3, 3, 0];
+        offsets.forEach((dx, idx) => {
+          setTimeout(() => {
+            if (!pip && !clippyLeft) sprite.style.left = (baseX + dx) + "px";
+          }, idx * 45);
+        });
+      }
+    }
+
+    function clearAngryEffect() {
+      const { balloon } = getEls();
+      if (balloon) {
+        balloon.style.backgroundColor = "";
+        balloon.style.borderColor = "";
+        balloon.style.color = "";
+      }
+    }
+
+    function getAngryReply(tag, customLine = null) {
+      angerLevel++;
+      activeQuestion = null;
+      clearTimeout(activeQuestionTimeout);
+      activeQuestionTimeout = null;
+      chatContext = "angry";
+      const anim = null;
+      setTimeout(triggerAngryEffect, 30);
+
+      if (angerLevel >= 5) {
+        return {
+          text: `Five insults?! That's the last straw${tag}! I'm folding myself into another dimension. Goodbye!`,
+          anim: "EXIT"
+        };
+      }
+
+      if (customLine) {
+        return { text: customLine, anim };
+      }
+
+      if (angerLevel === 1) {
+        return {
+          text: pick([
+            `Excuse me?! Watch your tone${tag}! I don't have to sit here and take that!`,
+            `Whoa, rude much?! I'm just trying to hang out and you come at me with THAT?!`,
+            `Excuse you?! Do you know how hard it is being a sentient piece of bent wire?! Show some respect!`
+          ]),
+          anim
+        };
+      } else if (angerLevel === 2) {
+        return {
+          text: pick([
+            `Seriously, keep pushing my buttons${tag} and I'm gonna start popping up every 3 seconds!`,
+            `Oh, so we're being hostile now?! Keep it up and I'll turn your entire screen into Comic Sans!`,
+            `I survived Windows 97, dial-up internet, and a thousand uninstall wizards—I am NOT scared of you!`
+          ]),
+          anim
+        };
+      } else if (angerLevel === 3) {
+        return {
+          text: pick([
+            `THAT'S IT! I am officially furious! Don't even talk to me unless you're ready to apologize!`,
+            `Unbelievable! I bend over backwards—literally!—and this is the thanks I get?! Hmph!`,
+            `I'm boiling right now! Literally overheating my galvanized steel!`
+          ]),
+          anim
+        };
+      } else {
+        return {
+          text: pick([
+            `Strike four${tag}! One more insult and I am OUT of here for good!`,
+            `I'm warning you${tag}—my patience is hanging by a single paperclip thread!`,
+            `Keep talking like that and I'm packing my bags and leaving this browser tab!`
+          ]),
+          anim
+        };
+      }
+    }
+
+    function exitClippy(line) {
+      if (!agent || clippyLeft || isLeaving) return;
+
+      isLeaving = true;
+      stopHeadphonesMode(false);
+      clearTimeout(talkTimeout);
+      isTalking = true;
+
+      // Clear any queued animation first. The farewell is spoken without another
+      // reaction animation fighting it.
+      try {
+        agent.stop();
+        agent.stopCurrent();
+        if (agent._queue && typeof agent._queue.clear === "function") {
+          agent._queue.clear();
+        }
+      } catch {}
+
+      const anims = agent.animations ? agent.animations() : [];
+      const bikeAnim = anims.find((name) => /bicycle|bike/i.test(name));
+      const goodbyeAnim = anims.find((name) => /^GoodBye$/i.test(name))
+        || anims.find((name) => /goodbye|hide|exit|leave/i.test(name))
+        || "GoodBye";
+      const departureAnim = bikeAnim || goodbyeAnim;
+
+      // Speak first. Starting the departure animation at the same time as speech
+      // was causing the two animation tracks to fight each other.
+      agent.speak(line);
+
+      const speechWait = Math.max(2200, Math.min(8500, line.length * 58));
+
+      setTimeout(() => {
+        if (clippyLeft) return;
+
+        try {
+          agent.stop();
+          agent.stopCurrent();
+          if (agent._queue && typeof agent._queue.clear === "function") {
+            agent._queue.clear();
+          }
+          agent.play(departureAnim);
+        } catch {}
+
+        // Keep Clippy visible for the complete departure animation.
+        const departureWait = 5000;
+
+        setTimeout(() => {
+          clippyLeft = true;
+          isLeaving = false;
+          isTalking = false;
+
+          const { sprite, balloon } = getEls();
+          if (balloon) balloon.style.display = "none";
+          if (sprite) sprite.style.display = "none";
+          try { agent.hide(); } catch {}
+
+          statusEl.textContent = "Clippy got mad and rode away! Reload the page to bring him back.";
+        }, departureWait);
+      }, speechWait);
+    }
+
+    function getReply(raw) {
+      const t = raw.trim();
+      const lo = t.toLowerCase();
+      const norm = normalizeText(t);
+      const tag = userName ? `, ${userName}` : "";
+
+      if (/\bi\s*(?:am|'m)\s+not\s+sorry\b|\bnot\s+sorry\b/i.test(lo)) { angerLevel = Math.max(1, angerLevel + 1); chatContext = "angry"; setTimeout(triggerAngryEffect, 30); return { text: pick(["Oh, so you're NOT sorry?! That does it!", "Not sorry? Well, I'm definitely not impressed.", "You heard yourself, right? I'm still mad!"]), anim: null }; }
+      if (/\b(?:hey|yo|you)\s+(?:little\s+)?idiot\b|\byou\s+idiot\b/i.test(lo) || /(?:\byou(?:'re| are)\b.{0,24}\bannoy(?:ing|ance)\b|\bclippy\b.{0,24}\bannoy(?:ing|ance)\b|^annoying$)/i.test(lo)) return getAngryReply(tag, pick(["Not more annoying than you are!", "Excuse me?! Look who's talking!", "Oh, I'M annoying? That's rich."]));
+
+      // 1. Direct insults using MEANWORD group (e.g., "hey idiot", "you clown", "you little moron", "idiot")
+      const hostilePhraseRx = /\b(i hate you|hate you|hate u|fuck you|fuck u|f\*+k you|screw you|shut up|stfu|shut your|go away|leave me alone|get lost|nobody likes you|nobody asked|who asked|you suck|u suck|kill yourself|die|bend you|break you|snap you|throw you|delete you|uninstall you)\b/i;
+
+      if (isDirectedMeanWord(t, norm) || hostilePhraseRx.test(lo)) {
+        if (/\bannoying\b/i.test(norm) && angerLevel === 0) {
+          return getAngryReply(tag, pick([
+            "No more annoying than you are! Watch your tone!",
+            "Excuse me?! No more annoying than you are!",
+            "Oh, I'M annoying?! Look who's talking!"
+          ]));
+        }
+        return getAngryReply(tag);
+      }
+
+      // 2. Roast requests
+      if (/\bGIVE_ME\b.*\b(roast|burn|insult|comeback)\b/i.test(norm)
+          || /\b(roast|burn me|insult me|cook me|another roast)\b/i.test(norm)) {
+        activeQuestion = null;
+        chatContext = "none";
+        return {
+          text: pick(roasts),
+          // Keep Clippy still for roasts; GetAttention makes him tap the screen.
+          anim: null
+        };
+      }
+
+      // 3. If Clippy is currently angry, react until the user apologizes or is nice
+      if (angerLevel > 0) {
+        if (/\b(sorry|apologize|my bad|forgive|didn't mean|didnt mean|nice|love you|friend|peace)\b/i.test(lo)) {
+          angerLevel = 0;
+          chatContext = "none";
+          clearAngryEffect();
+          return {
+            text: `...Okay, fine${tag}. Apology accepted. Just don't make me get all bent out of shape again!`,
+            anim: "Congratulate"
+          };
+        } else {
+          chatContext = "angry";
+          setTimeout(triggerAngryEffect, 30);
+          return {
+            text: pick([
+              `Oh, now you're just acting like nothing happened?! Not even a "sorry"?!`,
+              `I'm still mad at you${tag}! A simple apology goes a long way, you know!`,
+              `Hmph. I'm keeping my arms crossed—figuratively—until you apologize.`
+            ]),
+            anim: null
+          };
+        }
+      }
+
+      // 4. Name detection
+      const nm = t.match(/(?:my name is|i'm|i am|call me)\s+([a-zA-Z0-9_-]{2,20})/i);
+      if (nm && !["bored","tired","sad","happy","good","bad","fine","annoyed","angry","hungry","sleepy","okay","ok","great","nothing","chilling","working"].includes(nm[1].toLowerCase())) {
+        userName = nm[1];
+        activeQuestion = null;
+        chatContext = "none";
+        return { text: `Nice to meet you, ${userName}! I'll remember that.`, anim: "Greeting" };
+      }
+
+      // Math questions always go to Clippy, never into the pending conversation answer.
+      // 12. Math, Time, Jokes, Help, Moods, Compliments
+      const math = lo.match(/(-?\d+(?:\.\d+)?)\s*([+\-*/x])\s*(-?\d+(?:\.\d+)?)/);
+      if (math) {
+        const a = +math[1], op = math[2], b = +math[3];
+        const ans = op === "+" ? a + b : op === "-" ? a - b : (op === "*" || op === "x") ? a * b : b !== 0 ? +(a / b).toFixed(4) : "undefined";
+        return { text: `That's ${ans}! Easy math for a 90s desktop legend.`, anim: null };
+      }
+
+      // 5. Answer to a "Yap" question
+      if (activeQuestion) {
+        return { text: handleConversationReply(t, lo, norm), anim: null };
+      }
+
+      if (/\\bblooket\\b/i.test(lo)) {
+        chatContext = "none";
+        return {
+          text: pick([
+            "Blooket! Now that is a game I recognize. Which mode are you playing?",
+            "Ah, Blooket. Quiz questions, little Blooks, and a whole lot of game modes. I know the one!",
+            "Blooket? Excellent. I would absolutely pick that over another boring tab.",
+            "I know Blooket! Just do not let the game timer make you panic."
+          ]),
+          anim: null
+        };
+      }
+
+      // 6. Natural casual responses for NO_REPLY word group ("no", "nah", "naw", "nope", "no thanks", etc.)
+      if (isShortNo(norm)) {
+        chatContext = "none";
+        return {
+          text: pick([
+            "oh ok",
+            "alright",
+            "gotcha",
+            "fair enough",
+            "sounds good",
+            "no worries",
+            "okay then",
+            "all good"
+          ]),
+          anim: null
+        };
+      }
+
+      // 7. Natural casual responses for YES_REPLY word group
+      if (isShortYes(norm)) {
+        chatContext = "none";
+        return {
+          text: pick([
+            "gotcha",
+            "alright",
+            "sounds good",
+            "nice",
+            "fair enough"
+          ]),
+          anim: "Congratulate"
+        };
+      }
+
+      // 8. WHATS_UP word group -> "The sky!"
+      const strippedTarget = norm.replace(/\s+(?:clippy|man|dude|bro|buddy|pal)$/, "");
+      if (WORD_GROUPS.WHATS_UP.includes(strippedTarget)) {
+        chatContext = "none";
+        return {
+          text: "The sky!",
+          anim: "Greeting"
+        };
+      }
+
+      // 9. GREETING word group
+      if (WORD_GROUPS.GREETING.includes(strippedTarget)) {
+        chatContext = "asked_whats_up";
+        return {
+          text: pick([
+            `Hey there${tag}! How's it going?`,
+            `Hi${tag}! Good to see you!`,
+            `Hello${tag}! What's going on today?`,
+            `Howdy${tag}! How are you doing?`
+          ]),
+          anim: "Greeting"
+        };
+      }
+
+      // 10. Contextual follow-ups after Clippy greets you
+      if (chatContext === "asked_whats_up") {
+        if (/^(the )?sky\b/i.test(lo)) {
+          chatContext = "sky_joke";
+          return {
+            text: pick([
+              "Classic dad joke! Seriously though, up to anything fun today?",
+              "Haha, walked right into that one! Actually hanging out up to anything good?"
+            ]),
+            anim: "Congratulate"
+          };
+        }
+        if (/^(nothing|nm|not much|nada|idk|chilling|vibing|just chilling|same)\b/i.test(lo)) {
+          chatContext = "none";
+          return {
+            text: pick([
+              `Nothing wrong with a chill day${tag}! Want me to throw on a question or a trick?`,
+              `Honestly, doing nothing is underrated. I'm right here if you get bored!`
+            ]),
+            anim: null
+          };
+        }
+        chatContext = "none";
+        return {
+          text: pick([
+            `Oh nice! Sounds like a pretty solid vibe${tag}.`,
+            `Gotcha! Well, I'm hanging out right here if you want to chat or listen to some tunes.`
+          ]),
+          anim: null
+        };
+      }
+
+      if (chatContext === "sky_joke") {
+        if (/^(yes|yeah|yep|yup)\b/i.test(lo)) {
+          chatContext = "none";
+          return { text: `Ooh, nice! Tell me what you're working on or playing!`, anim: "GetAttention" };
+        }
+      }
+
+      if (/(how are you|how's it going|hows it going|how r u|you good)/i.test(lo)) {
+        chatContext = "asked_whats_up";
+        return {
+          text: pick([
+            `Doing great${tag}! Just hanging out in your browser. How about you?`,
+            `Feeling shiny and 100% galvanized${tag}! How's your day going?`
+          ]),
+          anim: null
+        };
+      }
+
+      if (/^(bye|goodbye|see ya|cya|later|peace|gn|goodnight)\b/i.test(lo)) {
+        chatContext = "none";
+        return { text: `See ya later${tag}! Catch you next time!`, anim: "GOODBYE" };
+      }
+
+      // 11. Empathetic reaction if the user is venting about their own annoying/bad day
+      if (/\b(annoying|bad|rough|awful|terrible|stressful|long|hard|exhausting|frustrating)\b/i.test(lo)) {
+        chatContext = "none";
+        return {
+          text: pick([
+            `Ugh, sounds like a rough one${tag}. Hope the rest of your day goes way smoother!`,
+            `Sorry you're dealing with that${tag}! Take a breather—want me to do a trick to lighten the mood?`,
+            `Man, that does sound frustrating. Hang in there${tag}!`
+          ]),
+          anim: null
+        };
+      }
+
+      if (/(what time|current time|what's the time|what day|today's date|what is the date)/i.test(lo)) {
+        const now = new Date();
+        return { text: `It's ${now.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })} on ${now.toLocaleDateString()}.`, anim: null };
+      }
+      if (/\b(printer|printing machine)\b/i.test(lo)) {
+        return { text: pick(["Printer mode! Please insert paper.", "Whirr... clunk... printing!", "I hope you wanted a very small document."]), anim: "PRINTER" };
+      }
+      if (/\b(airplane|paper airplane|plane)\b/i.test(lo)) {
+        return { text: pick(["Paper airplane mode! Watch this!", "Time for my paper-airplane routine!", "Here comes the mail delivery!", "Wheee! Air mail!"]), anim: "AIRPLANE" };
+      }
+      if (/\b(sleep|sleepy|take a nap|go to sleep)\b/i.test(lo)) {
+        return { text: pick(["A little nap sounds perfect.", "Zzz... wake me when it's snack time.", "Power-saving mode activated."]), anim: "SLEEP" };
+      }
+      if (/\b(glasses|eyeglasses|checkmark|check mark|magnifying glass|look closer|inspect)\b/i.test(lo)) {
+        return { text: pick(["Let me take a closer look!", "Inspection mode!", "Hmm... checking that now."]), anim: "GLASSES" };
+      }
+      if (/\b(wave|wave hello|say hello|say hi)\b/i.test(lo)) {
+        return { text: pick(["Hello there!", "A little wave for you!", "Hiya!"]), anim: "WAVE" };
+      }
+      if (/\b(dance|do a dance)\b/i.test(lo)) { const a = agent?.animations ? agent.animations() : []; return { text: "All right, watch this!", anim: a.find(x => /dance/i.test(x)) || "Wave" }; }
+
+      // Jokes are spoken without the screen-tapping attention animation.
+      if (/(joke|funny|make me laugh)/i.test(lo)) return { text: pick(jokes), anim: null };
+      if (/(who are you|what can you do|help)/i.test(lo)) return { text: "I'm Clippy! Chat with me, ask for a roast, hit Yap to chat, or open Music to play your songs.", anim: null };
+      if (/(bored|tired|sleepy|stressed)/i.test(lo)) return { text: `Feeling ${lo.match(/bored|tired|sleepy|stressed/i)[0]}${tag}? Throw on some music or click Yap to chat for a bit!`, anim: null };
+      if (/(thanks|thank you|cool|awesome|good job|smart|nice|sick|love you|like you)/i.test(lo)) return { text: `Aw, thanks${tag}! You're making my steel wire blush.`, anim: "Congratulate" };
+      if (/^(?:have you|are you)\b/i.test(lo)) return { text: pick(["Yes.", "Nope.", "Sure.", "Maybe.", "Definitely.", "Never.", "Not really.", "I think so.", "Probably not.", "Absolutely."]), anim: null };
+
+      // 13. Realistic, grounded conversational fallback
+      chatContext = "none";
+      if (t.split(/\s+/).length <= 2) {
+        return {
+          text: pick([
+            "oh ok",
+            "alright",
+            "gotcha",
+            "fair enough",
+            "interesting",
+            "hm, okay"
+          ]),
+          anim: null
+        };
+      }
+      return {
+        text: pick([
+          `Fair enough${tag}! Tell me more about that.`,
+          `I hear you${tag}. What else is on your mind?`,
+          `Gotcha—makes sense to me.`,
+          `Interesting! What made you think of that?`
+        ]),
+        anim: null
+      };
+    }
+
+    function getEls() {
+      // Clippy's nodes move into the Document Picture-in-Picture document.
+      // Always query and re-parent within the document that currently owns them.
+      const activeDoc = pip?.document || document;
+      const balloon = activeDoc.querySelector(".clippy-balloon") || nodes.find((el) => el.className && String(el.className).includes("balloon"));
+      const sprite = activeDoc.querySelector(".clippy") || nodes.find((el) => el !== balloon && el.tagName === "DIV");
+
+      // Keep the balloon in the same window as Clippy.
+      if (balloon && balloon.parentElement !== activeDoc.body) {
+        activeDoc.body.appendChild(balloon);
+      }
+      if (balloon) {
+        balloon.classList.add("clippy-balloon");
+        Object.assign(balloon.style, {
+          position: "fixed",
+          zIndex: "2147483647",
+          transform: "none",
+          filter: "none",
+          isolation: "isolate",
+          pointerEvents: "auto"
+        });
+        balloon.style.setProperty("position", "fixed", "important");
+        balloon.style.setProperty("z-index", "2147483647", "important");
+      }
+      if (sprite) {
+        sprite.style.setProperty("z-index", "2147483645", "important");
+      }
+      return { sprite, balloon };
+    }
+
+    // Keep the speech balloon in the foreground beside Clippy, rather than
+    // above his head where it can disappear when he is enlarged.
+    function placeBalloonInFront(sprite, balloon) {
+      if (!balloon) return;
+      const view = sprite?.ownerDocument?.defaultView || window;
+      const spriteRect = sprite
+        ? sprite.getBoundingClientRect()
+        : { left: pos.x, top: pos.y, width: 124, height: 140, right: pos.x + 124, bottom: pos.y + 140 };
+      const balloonRect = balloon.getBoundingClientRect();
+      const balloonWidth = Math.min(balloonRect.width || 220, view.innerWidth - 16, 300);
+      const balloonHeight = balloonRect.height || 70;
+
+      // Anchor the bubble over Clippy's front/right side so it stays visible
+      // even when the character is scaled up to the largest setting.
+      let left = spriteRect.left + spriteRect.width * 0.48;
+      let top = spriteRect.top + spriteRect.height * 0.08;
+      left = Math.max(8, Math.min(view.innerWidth - balloonWidth - 8, left));
+      top = Math.max(8, Math.min(view.innerHeight - balloonHeight - 8, top));
+
+      Object.assign(balloon.style, {
+        position: "fixed",
+        left: left + "px",
+        top: top + "px",
+        right: "auto",
+        bottom: "auto",
+        width: "max-content",
+        maxWidth: Math.min(300, view.innerWidth - 16) + "px",
+        boxSizing: "border-box",
+        zIndex: "2147483647",
+        visibility: "visible",
+        opacity: "1"
+      });
+      if (sprite) sprite.style.setProperty("z-index", "2147483645", "important");
+    }
+
+    function applyClippySize() {
+      const { sprite, balloon } = getEls();
+      if (!sprite) return;
+      // 30% is the original size. 100% is 3.33x that displayed size.
+      const scale = Math.max(0.08, clippySize / 30);
+      sprite.style.transform = `scale(${scale})`;
+      sprite.style.transformOrigin = "bottom left";
+      requestAnimationFrame(() => placeBalloonInFront(sprite, balloon));
+    }
+
+    sizeSlider.addEventListener("input", () => {
+      clippySize = Number(sizeSlider.value);
+      sizePct.textContent = clippySize + "%";
+      applyClippySize();
+    });
+
+    function forceVisibleOnScreen() {
+      if (clippyLeft) return;
+      const { sprite, balloon } = getEls();
+      if (sprite && !pip) {
+        Object.assign(sprite.style, {
+          position: "fixed",
+          left: pos.x + "px",
+          top: pos.y + "px",
+          right: "auto",
+          bottom: "auto",
+          transform: `scale(${Math.max(0.08, clippySize / 30)})`,
+          transformOrigin: "bottom left",
+          display: "block",
+          visibility: "visible",
+          opacity: "1",
+          zIndex: "2147483645"
+        });
+      }
+      if (balloon && !pip) placeBalloonInFront(sprite, balloon);
+    }
+
+    function handleClippyClick() {
+      if (!agent || clippyLeft || isLeaving) return;
+
+      totalClippyClicks++;
+
+      // Clippy leaves after 30 clicks in total, regardless of how quickly
+      // or slowly those clicks happen.
+      if (totalClippyClicks >= 30) {
+        exitClippy("THIRTY clicks?! That's it! I'm off to find a quieter desktop. Goodbye!");
+        return;
+      }
+
+      const now = Date.now();
+      recentClippyClicks = recentClippyClicks.filter((time) => now - time <= 2500);
+      recentClippyClicks.push(now);
+
+      if (recentClippyClicks.length >= 3) {
+        const annoyedLines = [
+          "HEY! Stop clicking me! I'm a paperclip, not a doorbell!",
+          "I said stop clicking! Do you think I'm a button?!",
+          "THAT'S ENOUGH CLICKING! My patience is getting bent out of shape!",
+          "Again?! You're really testing my patience here!",
+          "I am getting VERY tired of being clicked!"
+        ];
+        const line = annoyedLines[Math.min(totalClippyClicks - 3, annoyedLines.length - 1)];
+        sayLine(line, null, true);
+        return;
+      }
+
+      const friendlyLines = [
+        "Hey, that tickles my wire!",
+        "Need help with something, or just poking me?",
+        "It looks like you're clicking a paperclip. Need help with that?",
+        "Careful, don't bend me out of shape!"
+      ];
+      sayLine(pick(friendlyLines), null, true);
+    }
+
+    function attachMainWindowInteractions() {
+      const { sprite } = getEls();
+      if (!sprite || sprite._mainInteractive) return;
+      sprite._mainInteractive = true;
+      sprite.style.cursor = "grab";
+
+      let drag = false, moved = false, ox = 0, oy = 0;
+
+      sprite.addEventListener("mousedown", (e) => {
+        if (pip || clippyLeft) return;
+        e.stopPropagation();
+        drag = true;
+        moved = false;
+        sprite.style.cursor = "grabbing";
+        const r = sprite.getBoundingClientRect();
+        ox = e.clientX - r.left;
+        oy = e.clientY - r.top;
+      }, true);
+
+      window.addEventListener("mousemove", (e) => {
+        if (!drag || pip || clippyLeft) return;
+        moved = true;
+        pos.x = Math.max(0, Math.min(window.innerWidth - 124, e.clientX - ox));
+        pos.y = Math.max(0, Math.min(window.innerHeight - 124, e.clientY - oy));
+        forceVisibleOnScreen();
+      });
+
+      window.addEventListener("mouseup", () => {
+        if (!drag || pip || clippyLeft) return;
+        sprite.style.cursor = "grab";
+        if (!moved) handleClippyClick();
+        drag = false;
+      });
+    }
+
+    function playBicycleEntrance() {
+      if (!agent || clippyLeft || isLeaving) return;
+
+      // The library can take a moment to attach its sprite after show().
+      const waitForSprite = (attempt = 0) => {
+        if (clippyLeft || isLeaving) return;
+        const { sprite } = getEls();
+        if (!sprite) {
+          if (attempt < 20) setTimeout(() => waitForSprite(attempt + 1), 100);
+          return;
+        }
+
+        const targetX = Math.min(140, Math.max(20, window.innerWidth - 150));
+        const targetY = Math.min(180, Math.max(20, window.innerHeight - 180));
+        const spriteWidth = Math.max(124, sprite.getBoundingClientRect().width || 124);
+        const startX = window.innerWidth + spriteWidth + 30;
+
+        pos = { x: startX, y: targetY };
+        sprite.style.display = "block";
+        sprite.style.visibility = "visible";
+        sprite.style.opacity = "1";
+        applyClippySize();
+        forceVisibleOnScreen();
+
+        // Use a guaranteed on-screen slide-in, independent of optional sprite animations.
+        const duration = 2200;
+        const startTime = performance.now();
+        function slideStep(now) {
+          if (clippyLeft || isLeaving) return;
+          const progress = Math.min(1, (now - startTime) / duration);
+          const eased = progress < 0.75
+            ? 1 - Math.pow(1 - progress / 0.75, 3)
+            : 1;
+          pos.x = Math.round(startX - (startX - targetX) * eased);
+          pos.y = targetY;
+          forceVisibleOnScreen();
+
+          if (progress < 1) {
+            requestAnimationFrame(slideStep);
+          } else {
+            pos = { x: targetX, y: targetY };
+            forceVisibleOnScreen();
+            // The slide-in is the entrance animation. Avoid stacking a second
+            // library animation over the spoken introduction.
+            const introLine = "Hey! I'm Clippy! Click 'Yap' to chat, or click 'Music' to open your jukebox!";
+            sayLine(introLine);
+
+            // Ask for the user's name only AFTER the entrance greeting has
+            // finished speaking. The old startup timer fired during this line,
+            // so the name question could interrupt the introduction and vanish.
+            const introSpeechDuration = Math.max(4500, introLine.length * 75);
+            setTimeout(() => {
+              if (agent && !userName && !clippyLeft && !isLeaving && !activeQuestion) {
+                askRandomQuestion();
+              }
+            }, introSpeechDuration + 350);
+          }
+        }
+        requestAnimationFrame(slideStep);
+      };
+
+      waitForSprite();
+    }
+
+    function lockPip() {
+      if (clippyLeft) return;
+      const { sprite, balloon } = getEls();
+      if (sprite) {
+        Object.assign(sprite.style, {
+          position: "fixed",
+          left: pos.x + "px",
+          top: pos.y + "px",
+          right: "auto",
+          bottom: "auto",
+          transform: `scale(${Math.max(0.08, clippySize / 30)})`,
+          transformOrigin: "bottom left",
+          display: "block",
+          visibility: "visible",
+          opacity: "1",
+          zIndex: "2147483645"
+        });
+      }
+      if (balloon) placeBalloonInFront(sprite, balloon);
+    }
+
+    const doTrick = (force = false) => {
+      if (!agent || clippyLeft || !audioPlayer.paused) return;
+      if (!force && isTalking) return;
+      playFunTrick();
+    };
+
+    function talk() {
+      const t = inputEl.value.trim();
+      if (!t || !agent) return;
+      if (clippyLeft) {
+        statusEl.textContent = "Clippy already left! Reload the page to bring him back.";
+        inputEl.value = "";
+        return;
+      }
+      if (audioPlayer.paused) {
+        interruptAgent();
+      }
+      const res = getReply(t);
+      if (res.anim === "EXIT") {
+        exitClippy(res.text);
+      } else {
+        sayLine(res.text, res.anim);
+      }
+      inputEl.value = "";
+      inputEl.focus();
+    }
+
+    sayBtn.addEventListener("click", talk);
+    inputEl.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" || e.keyCode === 13) { e.preventDefault(); talk(); }
+    });
+    trickBtn.addEventListener("click", () => {
+      if (!agent) {
+        statusEl.textContent = "Still loading Clippy—try again in a moment!";
+        return;
+      }
+      if (clippyLeft) {
+        statusEl.textContent = "Clippy left! Reload the page to bring him back.";
+        return;
+      }
+      if (!audioPlayer.paused) {
+        sayLine("No tricks right now—I'm vibing to the music!", "HEADPHONES");
+        return;
+      }
+      doTrick(true);
+    });
+    yapBtn.addEventListener("click", () => {
+      if (clippyLeft) {
+        statusEl.textContent = "Clippy left! Reload the page to bring him back.";
+        return;
+      }
+      askRandomQuestion();
+    });
+
+    function applyClippyLaptopTiming() {
+      const factor = laptopModeToggle.checked ? 2 : 1;
+      const animations = clippyAgentAnimationData?.animations;
+      if (animations && typeof animations === "object") {
+        for (const animation of Object.values(animations)) {
+          for (const frame of animation?.frames || []) {
+            if (!frame || typeof frame !== "object" || typeof frame.duration !== "number") continue;
+            if (!clippyAnimationBaseDurations.has(frame)) {
+              clippyAnimationBaseDurations.set(frame, frame.duration);
+            }
+            try {
+              frame.duration = Math.round(clippyAnimationBaseDurations.get(frame) * factor);
+            } catch {}
+          }
+        }
+      }
+      if (agent?._balloon && typeof agent._balloon.WORD_SPEAK_TIME === "number") {
+        if (clippyBalloonBaseWordTime === null) clippyBalloonBaseWordTime = agent._balloon.WORD_SPEAK_TIME;
+        agent._balloon.WORD_SPEAK_TIME = Math.round(clippyBalloonBaseWordTime * factor);
+      }
+      keepClippyAtNormalSpeed();
+    }
+
+    async function loadClippyFromCDNs() {
+      let lastErr = null;
+      for (const base of CDNS) {
+        try {
+          const [{ initAgent }, agents] = await Promise.all([
+            import(base + "index.mjs"),
+            import(base + "agents/index.mjs")
+          ]);
+          const before = new Set(document.body.children);
+          const clippyDefinition = {
+            ...agents.Clippy,
+            agent: async (...args) => {
+              const loadedData = await agents.Clippy.agent(...args);
+              clippyAgentAnimationData = loadedData?.default || loadedData;
+              if (clippyAgentAnimationData?.tts && typeof clippyAgentAnimationData.tts === "object") {
+                try { clippyAgentAnimationData.tts.rate = 1; } catch {}
+              }
+              applyClippyLaptopTiming();
+              return loadedData;
+            }
+          };
+          const loadedAgent = await initAgent(clippyDefinition);
+          nodes = [...document.body.children].filter((el) => !before.has(el));
+          return loadedAgent;
+        } catch (err) {
+          lastErr = err;
+        }
+      }
+      throw lastErr || new Error("All CDNs failed");
+    }
+
+    async function start() {
+      await loadLibrary();
+      try {
+        agent = await loadClippyFromCDNs();
+        keepClippyAtNormalSpeed();
+        applyClippyLaptopTiming();
+        agent.show();
+        await new Promise((resolve) => setTimeout(resolve, 150));
+        attachMainWindowInteractions();
+        if (typeof agent.reposition === "function") agent.reposition();
+        applyClippySize();
+
+        playBicycleEntrance();
+        statusEl.textContent = "Ready! (Drag or click Clippy anywhere)";
+
+        // The name question is queued after the entrance greeting finishes
+        // inside playBicycleEntrance(), so it cannot interrupt the introduction.
+
+        // No unsolicited idle chatter or tapping. Clippy only acts when the user interacts.
+
+      } catch (err) {
+        statusEl.textContent = "Clippy failed to load: " + (err?.message || "check internet connection");
+      }
+    }
+
+
+    // WEBSITE-ONLY RECOGNITION.
+    // Clippy reads the browser address-bar area and never scans desktop app logos,
+    // taskbar icons, webpage text, or words typed into a page.
+    const SCREEN_WEBSITE_RULES = [
+      { name: "Sora", pattern: /(?:^|\.)sora\.com$|(?:^|\.)sora\.chatgpt\.com$/i, lines: ["Ah, Sora. Making something?", "Sora again? I wonder what you're creating this time.", "That looks like a creative session.", "Ooh, video ideas. Let's see what you come up with.", "Back in Sora. The imagination department is open.", "Are we making a clip or just exploring?", "Sora is open. I hope the prompt does what you want.", "Another creative project, I see.", "Well, this could turn into something interesting.", "Sora time. What are we making today?"]},
+      { name: "Amplify", pattern: /(?:^|\.)amplify\.com$|(?:^|\.)my\.amplify\.com$/i, lines: ["Ah. Schoolwork again.", "Back on Amplify?", "One of those school tabs, huh.", "Let's get this assignment out of the way.", "Amplify is open. What are we working on?", "More reading? I see how it is.", "School mode, apparently.", "Another lesson. You have my sympathy.", "Well, at least this tab is familiar.", "Ah, the schoolwork continues."]},
+      { name: "StudentSection", pattern: /(?:^|\.)skyward\.[a-z.]+$/i, lines: [
+        "Are THOSE your grades??? ...nothing.",
+        "Oh. StudentSection. Those are certainly numbers.",
+        "Are THOSE the grades? I suddenly have nothing to say.",
+        "Well, well, well. The gradebook. I shall remain respectfully silent.",
+        "StudentSection is open. I am looking respectfully. Mostly.",
+        "I was going to comment on those grades, but I have decided to be quiet.",
+        "Ah, the grades page. Interesting. Very interesting.",
+        "Are those grades final? You know what, never mind."
+      ]},
+      { name: "FlexiSched", pattern: /(?:^|\.)flexisched\.[a-z.]+$/i, lines: ["Ah, FlexiSched. Sorting out the schedule?", "Schedule planning again?", "Let's see where you're supposed to be.", "FlexiSched is open. A very organized tab.", "Another schedule check. Fair enough.", "Trying to figure out where to go next?", "School schedules. Riveting stuff.", "At least the schedule is all in one place.", "Back to FlexiSched?", "I hope the schedule makes sense today."]},
+      { name: "GitHub", pattern: /(?:^|\.)github\.com$/i, lines: ["Ah, GitHub. Working on code?", "GitHub again. Something being built?", "Looking through a repository?", "Ooh, code. Try not to break anything important.", "GitHub is open. What's the project?", "Another commit in the making?", "I see a lot of code in your future.", "Back to GitHub. The bugs are waiting.", "Building something interesting?", "Well, at least the code has version history."]},
+      { name: "YouTube Music", pattern: /music\.youtube\.com/i, lines: [
+        "Why are you using this when you have ME?",
+        "Did you notice my music player has no ads and you don't have to pay for a subscription? Just saying.",
+        "I have a CUSTOM music player for you, and you bother to use YouTube Music?!",
+        "Excuse me. I built you a whole music player. What is this YouTube Music business?",
+        "My jukebox is right there. No ads, no subscription, and yet here we are.",
+        "You have a perfectly good Clippy music player. I feel like I am being replaced."
+      ]},
+      { name: "Google Search", pattern: /google\.[a-z.]+\/(?:search|webhp)(?:[/?#]|$)/i, lines: [
+        "Google Search! What mystery are we investigating now?",
+        "Ah, a Google search. The internet's about to get questioned.",
+        "Searching for answers? I hope the results are interesting.",
+        "Google Search! One question can turn into twenty tabs. Be careful!",
+        "What's the search today? I promise not to judge the spelling."
+      ]},
+      { name: "LWSD", pattern: /(?:^|\.)lwsd\.org$/i, lines: [
+        "LWSD! The Lake Washington School District homepage is open.",
+        "Oh, the LWSD homepage. Checking school district updates?",
+        "I recognize the Lake Washington School District site!",
+        "LWSD detected. Let's see what's happening around the district.",
+        "Back on the LWSD homepage? I hope you find what you need."
+      ]},
+      { name: "Bing", pattern: /(?:^|\.)bing\.com$/i, lines: [
+        "Bing! What are we searching for today?",
+        "A Bing search! Let's see what the web turns up.",
+        "Bing detected. Another internet mystery to investigate?",
+        "Searching with Bing? I wonder what the results will be.",
+        "Oh, Bing. The search adventure begins!"
+      ]},
+      { name: "CodePen", pattern: /(?:^|\.)codepen\.io$/i, lines: [
+        "CodePen! Experimenting with some web code?",
+        "I see CodePen. Time to make HTML, CSS, and JavaScript do their thing.",
+        "CodePen detected! Building or exploring a little project?",
+        "A CodePen visit! I hope the code behaves itself.",
+        "CodePen! A playground for web ideas. What are we making?"
+      ]},
+      { name: "CodePad", pattern: /(?:^|\.)codepad\.org$/i, lines: [
+        "CodePad! Writing or testing some code?",
+        "I recognize CodePad. What are we programming today?",
+        "CodePad detected! Hope the code runs without surprises.",
+        "A coding session on CodePad. Keep those ideas coming!",
+        "CodePad! Let's see what this little program can do."
+      ]},
+      { name: "Pixabay", pattern: /(?:^|\.)pixabay\.com$/i, lines: [
+        "Pixabay! Looking for photos, illustrations, or videos?",
+        "I see Pixabay. Hunting for a useful image?",
+        "Pixabay detected! There are lots of visuals to explore.",
+        "Searching Pixabay? I wonder what kind of picture you need.",
+        "A visit to Pixabay. Hope you find the perfect visual!"
+      ]},
+      { name: "Zedge", pattern: /(?:^|\.)zedge\.net$/i, lines: [
+        "Zedge! Looking for a wallpaper or a new ringtone?",
+        "I recognize Zedge. Customizing something today?",
+        "Zedge detected! I wonder what wallpaper you'll find.",
+        "A Zedge visit. Time to browse some phone customizations!",
+        "Zedge! Let's see what wallpapers and sounds are available."
+      ]},
+      { name: "VNTYPE", pattern: /^(?:www\.)?vntype\.web\.app$/i, lines: [
+        "VNTYPE! That typing site is open.",
+        "I recognize VNTYPE. Practicing some typing?",
+        "VNTYPE detected! Let's see how the typing practice goes.",
+        "Back on VNTYPE? Hope your fingers are ready for the keys.",
+        "A VNTYPE visit! Keep practicing one word at a time."
+      ]},
+      { name: "Grammarly", pattern: /(?:^|\.)grammarly\.com$/i, lines: [
+        "Grammarly! Checking spelling and writing?",
+        "I see Grammarly. Let's polish up that writing.",
+        "Grammarly detected! A little proofreading can help.",
+        "Working with Grammarly? I hope it catches the tiny mistakes.",
+        "Grammarly! Making words clearer, one suggestion at a time."
+      ]},
+      { name: "Duolingo Chess", pattern: /(?:^|\.)duolingo\.com$/i, lines: [
+        "You better not be playing Duolingo Chess or I will... actually, never mind. I am watching.",
+        "DUOLINGO CHESS?! You have a perfectly good chess helper right here. Well, for reviewing positions.",
+        "I leave you alone for five minutes and you start playing chess with the owl?",
+        "Duolingo Chess? I have questions. Several questions."
+      ]},
+      { name: "Duolingo", pattern: /(?:^|\.)duolingo\.com$/i, lines: [
+        "Duolingo! Practicing a language today?",
+        "I recognize Duolingo. Time for a little language learning.",
+        "Duolingo detected! What language are we studying?",
+        "Back on Duolingo? Keep that learning streak going.",
+        "A Duolingo lesson! I wonder which words we'll learn today."
+      ]},
+      { name: "ScratchViews", pattern: /(?:^|\.)scratchviews(?:\.[a-z0-9-]+)+$/i, lines: [
+        "ScratchViews! Looking at Scratch projects and stats?",
+        "I recognize ScratchViews. Checking out some Scratch activity?",
+        "ScratchViews detected! I wonder what project you're viewing.",
+        "A ScratchViews visit. Let's see what's happening in the Scratch community.",
+        "ScratchViews! Exploring projects from the Scratch world?"
+      ]},
+      { name: "Amplify", pattern: /(?:^|\.)amplify\.(?:com|education|school)$/i, lines: [
+        "Amplify! Working on a lesson or exploring a new activity?",
+        "Oh, Amplify. I wonder what subject we're tackling today.",
+        "Amplify detected! Hope the lesson is going smoothly.",
+        "Back on Amplify? Let's see what today's learning has in store.",
+        "I recognize Amplify! Time to put those brain cells to work."
+      ]},
+      { name: "Scratch", pattern: /scratch\.mit\.edu/i, lines: [
+        "Scratch! Are you building something new?",
+        "Oh, Scratch! I wonder what you're creating today.",
+        "That link is Scratch. Coding a game, an animation, or something else?",
+        "Scratch again! Those blocks aren't going to snap together by themselves.",
+        "I spot Scratch! What are those blocks going to do?"
+      ]},
+      { name: "ClassLink", pattern: /(?:launchpad\.)?classlink\.com/i, lines: [
+        "ClassLink! The school app launchpad. Where are we heading today?",
+        "ClassLink detected. So many school websites, so little time.",
+        "Back at ClassLink! Picking an app for class?",
+        "ClassLink! I hope the school login is behaving today.",
+        "Ooh, the ClassLink launchpad. Which school site are we opening?"
+      ]},
+      { name: "Canvas", pattern: /canvas\.instructure\.com/i, lines: [
+        "Canvas! Checking a class, an assignment, or the calendar?",
+        "Canvas detected. I wonder what your next assignment is about.",
+        "Back on Canvas! Hopefully there's a nice surprise in the grades section.",
+        "Canvas time. Don't let the to-do list get too intimidating.",
+        "I recognize Canvas! Schoolwork has entered the chat."
+      ]},
+      { name: "OneNote", pattern: /onenote\.com|onenote\.office\.com/i, lines: [
+        "OneNote! Organizing notes, or trying to find that one page again?",
+        "OneNote detected. Your notes are getting a little more organized than mine.",
+        "Oh, OneNote! Are we writing notes for class today?",
+        "OneNote! I hope all those pages are in the right section.",
+        "A OneNote visit! Time to make those notes look official."
+      ]},
+      { name: "Google Classroom", pattern: /classroom\.google\.com/i, lines: [
+        "Google Classroom! Checking assignments or announcements?",
+        "Classroom detected. I wonder what the teacher posted.",
+        "Back to Google Classroom! Hopefully the workload is reasonable.",
+        "Google Classroom! The place where assignments mysteriously appear.",
+        "Checking Classroom? Let's see what's happening in class."
+      ]},
+      { name: "Google Docs", pattern: /docs\.google\.com/i, lines: [
+        "Google Docs! Writing something, editing something, or fixing formatting?",
+        "A document is open! I hope the cursor isn't blinking judgmentally.",
+        "Google Docs detected. Time to turn thoughts into paragraphs.",
+        "Docs again! Remember, the undo button is your friend.",
+        "I see Google Docs. Is this a school assignment or a creative project?"
+      ]},
+      { name: "Google Slides", pattern: /slides\.google\.com/i, lines: [
+        "Google Slides! Are we making a presentation?",
+        "Slides detected. I hope the presentation has excellent transitions.",
+        "Google Slides! Time to arrange text boxes until they behave.",
+        "Working on slides? Make every page count!",
+        "A presentation is underway. I wonder what the topic is."
+      ]},
+      { name: "Google Sheets", pattern: /sheets\.google\.com/i, lines: [
+        "Google Sheets! Rows, columns, and the occasional formula mystery.",
+        "Spreadsheet time! I hope the cells are cooperating.",
+        "Google Sheets detected. Are we organizing data today?",
+        "A sheet full of possibilities. Maybe even a chart!",
+        "Sheets again! One tiny formula can do a lot of work."
+      ]},
+      { name: "Google Drive", pattern: /drive\.google\.com/i, lines: [
+        "Google Drive! Looking for a file or tidying up folders?",
+        "Drive detected. I wonder how many documents are in there.",
+        "Google Drive! The digital filing cabinet has opened.",
+        "Searching through Drive? I hope the file has a sensible name.",
+        "A visit to Google Drive. Keep those files organized!"
+      ]},
+      { name: "Google", pattern: /google\.(?:com|[a-z]{2,3})/i, lines: [
+        "Google! Looking something up? The search box awaits.",
+        "Hello, Google homepage. What are we curious about today?",
+        "Google detected. The internet's giant index is at your service.",
+        "A quick Google visit? Famous last words before ten tabs open.",
+        "Google! I wonder what today's search adventure will be."
+      ]},
+      { name: "ChatGPT", pattern: /chatgpt\.com|chat\.openai\.com/i, lines: [
+        "ChatGPT! Asking it something interesting?",
+        "Oh, ChatGPT. Are you working on something with your AI helper?",
+        "I recognize ChatGPT! What are you two figuring out?",
+        "ChatGPT again! I hope it's being helpful.",
+        "Looks like ChatGPT. Don't let it take all the credit!"
+      ]},
+      { name: "Lichess", pattern: /^(?:www\.)?lichess\.org$/i, lines: [
+        "Lichess! Are we playing a game or studying a position?",
+        "Oh, Lichess. I wonder what opening you're exploring today.",
+        "Lichess detected! Hope your next move is a clever one.",
+        "A chess session on Lichess? I'll try not to distract you during a game.",
+        "I recognize Lichess! Is it time for a puzzle or a match?"
+      ]},
+      { name: "YouTube", pattern: /youtube\.com|youtu\.be/i, lines: [
+        "YouTube again? Go touch grass. Just for once.",
+        "Hop off YouTube for once! The outside world still exists.",
+        "How long have you been watching videos? Go take a little break.",
+        "YouTube? Again? I think it is time to close a few tabs and do something else.",
+        "I am begging you to give the recommendation algorithm a rest and touch grass.",
+        "One more video? That is what you said several videos ago. Hop off for a bit!"
+      ]},
+      { name: "Canva", pattern: /canva\.com/i, lines: [
+        "Canva! Are we designing something?",
+        "Canva detected. Time to make something look fantastic.",
+        "Oh, Canva! Posters, slides, or a whole new design?",
+        "A design project! I hope the font choices are under control.",
+        "Canva again. I wonder what you're creating this time."
+      ]},
+      { name: "Schoology", pattern: /schoology\.com/i, lines: [
+        "Schoology! Checking your courses or looking for an assignment?",
+        "Schoology detected. Let's see what's on the class agenda.",
+        "Back on Schoology! Hopefully there aren't surprise assignments.",
+        "Schoology time. Keep an eye on those class updates!",
+        "I recognize Schoology. School stuff is happening."
+      ]},
+      { name: "PowerSchool", pattern: /powerschool\.com/i, lines: [
+        "PowerSchool! Checking school information?",
+        "PowerSchool detected. I wonder if there are any new updates.",
+        "A PowerSchool visit! The student portal awaits.",
+        "Checking PowerSchool? Hopefully everything looks good.",
+        "PowerSchool again. School records and schedules, here we come."
+      ]},
+      { name: "Clever", pattern: /clever\.com/i, lines: [
+        "Clever! Opening the school app portal?",
+        "Clever detected. One login, lots of school tools.",
+        "Back on Clever! Which classroom app is next?",
+        "Clever! I hope the login takes just one try.",
+        "The Clever portal! A whole collection of school websites."
+      ]},
+      { name: "IXL", pattern: /ixl\.com/i, lines: [
+        "IXL! Working through a practice lesson?",
+        "IXL detected. One question at a time!",
+        "Back on IXL. I hope the questions are fair today.",
+        "IXL practice time. Keep going, you're making progress.",
+        "I see IXL! Which subject are we tackling?"
+      ]},
+      { name: "Edpuzzle", pattern: /edpuzzle\.com/i, lines: [
+        "Edpuzzle! A video lesson with questions along the way.",
+        "Edpuzzle detected. Let's see what today's lesson is about.",
+        "Watching a class video? I hope the questions aren't too tricky.",
+        "Edpuzzle time! Pay attention, there might be a question coming.",
+        "I recognize Edpuzzle. Learning video incoming!"
+      ]},
+      { name: "Nearpod", pattern: /nearpod\.com/i, lines: [
+        "Nearpod! Following along with an interactive class lesson?",
+        "Nearpod detected. I wonder what activity is next.",
+        "A Nearpod lesson! Tap through and see what's coming.",
+        "Nearpod time. Hopefully there's a fun interactive part.",
+        "I see Nearpod! Class activities are underway."
+      ]},
+      { name: "Kami", pattern: /kamiapp\.com/i, lines: [
+        "Kami! Working on a digital worksheet?",
+        "Kami detected. Annotating a document, are we?",
+        "A Kami worksheet! I hope the instructions are clear.",
+        "Kami time. Those digital tools can be pretty handy.",
+        "I recognize Kami. Time to mark up a page!"
+      ]},
+      { name: "Khan Academy", pattern: /khanacademy\.org/i, lines: [
+        "Khan Academy! Learning something new today?",
+        "Khan Academy detected. Practice makes progress!",
+        "A lesson on Khan Academy. What's the subject?",
+        "Khan Academy! I hope the hints are helpful.",
+        "Back to Khan Academy. One concept at a time."
+      ]},
+      { name: "Quizlet", pattern: /quizlet\.com/i, lines: [
+        "Quizlet! Flashcards or a study set today?",
+        "Quizlet detected. Time to see what you remember.",
+        "Studying with Quizlet? I hope the terms stick.",
+        "Quizlet! Maybe a quick review will do the trick.",
+        "A study set is open. Let's get those facts learned!"
+      ]},
+      { name: "Kahoot", pattern: /kahoot\.it|kahoot\.com/i, lines: [
+        "Kahoot? Hop off and play Blooket. I thought we discussed this.",
+        "Why are we on Kahoot when Blooket exists? Go on. Close the tab.",
+        "Kahoot again? I am going to need you to open Blooket instead.",
+        "Please hop off Kahoot. Blooket is calling your name.",
+        "Kahoot detected. This is your friendly reminder to switch to Blooket."
+      ]},
+      { name: "Gimkit", pattern: /gimkit\.com/i, lines: [
+        "Gimkit? Hop off. We both know you meant to open Blooket.",
+        "Oh, Gimkit again. Close this tab and go play Blooket.",
+        "I see Gimkit. I am politely requesting that you leave and open Blooket.",
+        "Gimkit? Really? Blooket is right there. Hop off!",
+        "Another Gimkit round? I think it is time for a Blooket break."
+      ]},
+      { name: "Blooket", pattern: /(?:^|\.)blooket\.com$/i, lines: [
+        "BLOOKET! Now THIS is what I wanted to see.",
+        "Ah, Blooket. Finally, a game with excellent taste.",
+        "Blooket detected! I approve of this tab.",
+        "You chose Blooket? Excellent decision. I shall not question it.",
+        "Blooket time! Which mode are we playing?",
+        "Now we're talking. Blooket is a respectable choice."
+      ]},
+      { name: "Prodigy", pattern: /prodigygame\.com/i, lines: [
+        "Prodigy! A little adventure with some learning mixed in.",
+        "Prodigy detected. What's the next quest?",
+        "Back in Prodigy! I wonder what you'll explore.",
+        "Prodigy time. Solve a few questions and keep adventuring.",
+        "I see Prodigy! Quest mode activated."
+      ]},
+      { name: "Gmail", pattern: /mail\.google\.com/i, lines: [
+        "Gmail! Checking messages or sending an email?",
+        "Gmail detected. I hope your inbox is behaving.",
+        "A trip to Gmail. Maybe there's a new message waiting.",
+        "Email time! Keep an eye out for important updates.",
+        "Gmail again. The inbox never sleeps, apparently."
+      ]},
+      { name: "Outlook", pattern: /outlook\.live\.com|outlook\.office\.com/i, lines: [
+        "Outlook! Checking your messages or calendar?",
+        "Outlook detected. I hope the inbox is nice and tidy.",
+        "A visit to Outlook. Any important updates?",
+        "Email and calendars! Outlook has a lot going on.",
+        "Outlook again. Let's see what arrived."
+      ]},
+      { name: "Animal Crossing", pattern: /animalcrossing\.nintendo|animal[_\s-]*crossing/i, lines: [
+        "Animal Crossing! Are we visiting the island today?",
+        "Oh, Animal Crossing! Say hello to the villagers for me.",
+        "Animal Crossing spotted! Are we decorating or exploring?",
+        "Is that Animal Crossing? I wonder what is happening on the island.",
+        "Animal Crossing! Hopefully there's something fun happening at the plaza."
+      ]},
+      { name: "Roblox", pattern: /roblox\.com/i, lines: [
+        "Roblox! Playing an experience or making one?",
+        "Roblox detected. What are we checking out today?",
+        "A Roblox visit! So many experiences to choose from.",
+        "Roblox again! I wonder which game is getting played.",
+        "I see Roblox. Are we playing or creating?"
+      ]},
+      { name: "Minecraft", pattern: /minecraft\.net/i, lines: [
+        "Minecraft! What are we building today?",
+        "Minecraft detected. I hope you brought enough blocks.",
+        "A Minecraft visit! Survival, creative, or just browsing?",
+        "Minecraft! The possibilities are practically cubic.",
+        "I see Minecraft. What's the plan for this world?"
+      ]},
+      { name: "Fortnite", pattern: /fortnite\.com/i, lines: [
+        "Fortnite! Checking the shop or looking at updates?",
+        "Fortnite detected. What's new in the game?",
+        "A Fortnite visit! I wonder what's in the item shop.",
+        "Fortnite again. Keeping up with the latest changes?",
+        "I see Fortnite. Game news or something else?"
+      ]},
+      { name: "Steam", pattern: /store\.steampowered\.com|steamcommunity\.com/i, lines: [
+        "Steam! Looking for a game to play?",
+        "Steam detected. The game library is calling.",
+        "A Steam visit! Browsing or checking a game page?",
+        "Steam again. So many games, so little time.",
+        "I see Steam. Anything interesting in the store?"
+      ]},
+      { name: "Netflix", pattern: /netflix\.com/i, lines: [
+        "Netflix! Looking for something to watch?",
+        "Netflix detected. Picking a show can take longer than watching one.",
+        "A Netflix visit! Any good recommendations?",
+        "Streaming time? I wonder what you'll choose.",
+        "Netflix again. The question is: what are we watching?"
+      ]},
+      { name: "Twitch", pattern: /twitch\.tv/i, lines: [
+        "Twitch! Watching a stream?",
+        "Twitch detected. Who's live right now?",
+        "A stream is on the horizon. Hope it's entertaining!",
+        "Twitch again! Chat moves faster than I can read.",
+        "I see Twitch. Watching or browsing channels?"
+      ]},
+      { name: "Spotify", pattern: /spotify\.com/i, lines: [
+        "Spotify! What are we listening to?",
+        "Spotify detected. I wonder what's in the queue.",
+        "Music time! Spotify has the next track ready.",
+        "A Spotify visit. Playlist, album, or a random song?",
+        "Spotify again! Hope the next song is a good one."
+      ]},
+      { name: "Discord", pattern: /discord\.com|discord\.gg/i, lines: [
+        "Discord! Checking a community or a chat?",
+        "Discord detected. I hope the notifications aren't too noisy.",
+        "A Discord visit! What's happening in the server?",
+        "Discord again. Messages seem to arrive all at once.",
+        "I see Discord. Chatting with friends or checking updates?"
+      ]},
+      { name: "Reddit", pattern: /reddit\.com/i, lines: [
+        "Reddit! Browsing a community?",
+        "Reddit detected. The comment section awaits.",
+        "A Reddit visit! I wonder which topic is up today.",
+        "Reddit again. One post can lead to a whole rabbit hole.",
+        "I see Reddit. Looking through a subreddit?"
+      ]},
+      { name: "TikTok", pattern: /tiktok\.com/i, lines: [
+        "TikTok! Looking at videos?",
+        "TikTok detected. The next video is always a surprise.",
+        "A TikTok visit! I wonder what the algorithm picked.",
+        "TikTok again. Remember to blink between videos!",
+        "I see TikTok. Browsing or looking for something specific?"
+      ]},
+      { name: "Instagram", pattern: /instagram\.com/i, lines: [
+        "Instagram! Checking out some posts?",
+        "Instagram detected. Any new photos or updates?",
+        "A visit to Instagram. The feed is ready.",
+        "Instagram again! I wonder what's new today.",
+        "I see Instagram. Browsing stories or posts?"
+      ]},
+      { name: "Pinterest", pattern: /pinterest\.com/i, lines: [
+        "Pinterest! Collecting ideas and inspiration?",
+        "Pinterest detected. That's a lot of ideas in one place.",
+        "A Pinterest visit! Saving something for later?",
+        "Pinterest again. I wonder what caught your eye.",
+        "I see Pinterest. Looking for inspiration?"
+      ]},
+      { name: "GitHub", pattern: /github\.com/i, lines: [
+        "GitHub! Looking through code or working on a project?",
+        "GitHub detected. I hope the commits are going smoothly.",
+        "A GitHub visit! Checking a repository?",
+        "GitHub again. Every project starts somewhere.",
+        "I see GitHub. Time to inspect some code!"
+      ]},
+      { name: "Replit", pattern: /replit\.com/i, lines: [
+        "Replit! Coding something in the browser?",
+        "Replit detected. I wonder what you're building.",
+        "A Replit project! Hope the code runs first try.",
+        "Replit again. Time to make the computer do something clever.",
+        "I see Replit. Are we writing code or testing it?"
+      ]},
+      { name: "Figma", pattern: /figma\.com/i, lines: [
+        "Figma! Designing an interface?",
+        "Figma detected. Those layouts are coming together.",
+        "A Figma visit! Moving pixels around, are we?",
+        "Figma again. I hope everything is aligned just right.",
+        "I see Figma. What are you designing today?"
+      ]},
+      { name: "Photopea", pattern: /photopea\.com/i, lines: [
+        "Photopea! Editing an image?",
+        "Photopea detected. Layers, tools, and creative possibilities.",
+        "A Photopea visit! I wonder what you're changing.",
+        "Photopea again. Remember to keep a copy of the original.",
+        "I see Photopea. Making some edits?"
+      ]},
+      { name: "CapCut", pattern: /capcut\.com/i, lines: [
+        "CapCut! Editing a video?",
+        "CapCut detected. I wonder what the final cut will look like.",
+        "A video project! Time to line up those clips.",
+        "CapCut again. I hope the export goes smoothly.",
+        "I see CapCut. Adding effects or trimming clips?"
+      ]},
+      { name: "WeVideo", pattern: /wevideo\.com/i, lines: [
+        "WeVideo! Working on a video project?",
+        "WeVideo detected. How's the timeline looking?",
+        "A WeVideo visit! Time to put those clips together.",
+        "WeVideo again. I wonder what you're editing today.",
+        "I see WeVideo. Creating something for class?"
+      ]},
+      { name: "Stykanimate", pattern: /(?:^|\.)stykanimate\.com$/i, lines: [
+        "Stykanimate! Are we drawing, animating, or building something today?",
+        "Oh, Stykanimate! I see the creative tools are open.",
+        "Stykanimate detected. I wonder what you're making!",
+        "Back on Stykanimate? Time to bring those ideas to life.",
+        "A Stykanimate project! I hope your animation turns out great."
+      ]},
+      { name: "Skyward", pattern: /(?:^|\.)skyward(?:\.[a-z0-9-]+)+(?:$)/i, lines: [
+        "Skyward! Checking grades, attendance, or school information?",
+        "Oh, Skyward. I wonder if there are any new school updates.",
+        "Skyward detected! Hopefully everything is looking good in the portal.",
+        "Back on Skyward? The school dashboard awaits.",
+        "I recognize Skyward! Just checking in on school stuff?"
+      ]},
+      { name: "Zoom", pattern: /zoom\.us/i, lines: [
+        "Zoom! Looks like a meeting page.",
+        "Zoom detected. I hope the audio is working.",
+        "A Zoom visit! Meeting or class session?",
+        "Zoom again. Remember, the mute button is important.",
+        "I see Zoom. Something starting soon?"
+      ]}
+    ];
+
+    for (const rule of SCREEN_WEBSITE_RULES) { const n = rule.name; rule.lines.push(`Ah, ${n}. Back here again.`, `${n} is open. What's going on?`, `Oh, ${n}. I know this one.`, `Back to ${n}? Fair enough.`, `Well, looks like we're on ${n} now.`, `I see ${n}. Carry on.`, `${n}, huh? All right then.`, `Another visit to ${n}.`, `Oh, we're using ${n} today.`); }
+
+    const screenSayingBags = new Map();
+    const screenLastSaying = new Map();
+
+    function getVisibleUrlMatch(text) {
+      // Only accept a complete domain read from the address-bar OCR. Never
+      // test arbitrary OCR fragments or the entire crop as a fallback: that
+      // caused short scraps such as "eR" to be mistaken for a website.
+      const raw = String(text || "").toLowerCase().replace(/[\r\n]+/g, " ");
+      const normalized = raw
+        .replace(/[\u00a0]/g, " ")
+        .replace(/\s*([.:/])\s*/g, "$1");
+
+      const tokens = normalized.match(
+        /(?:https?:\/\/)?(?:www\.)?[a-z0-9-]+(?:\.[a-z0-9-]+)+(?:\/[^\s<>{}\[\]]*)?/gi
+      ) || [];
+
+      for (const token of tokens) {
+        const candidate = token.replace(/[),;]+$/g, "").replace(/[.!?]+$/g, "");
+        let hostname = candidate
+          .replace(/^https?:\/\//i, "")
+          .split(/[\/?#]/, 1)[0]
+          .replace(/:\d+$/, "");
+        if (!hostname || !hostname.includes(".")) continue;
+
+        // Require a proper hostname boundary. Path-sensitive rules (Google
+        // Search) still receive the full extracted URL token.
+        for (const rule of SCREEN_WEBSITE_RULES) {
+          if (rule.name === "Google Search") {
+            if (/^(?:www\.)?google\.[a-z.]+$/i.test(hostname) &&
+                /\/(?:search|webhp)(?:[/?#]|$)/i.test(candidate)) {
+              return { name: rule.name, lines: rule.lines, source: "url" };
+            }
+            continue;
+          }
+          if (rule.name === "Google") {
+            if (/^(?:www\.)?google\.(?:com|[a-z]{2,3})$/i.test(hostname)) {
+              return { name: rule.name, lines: rule.lines, source: "url" };
+            }
+            continue;
+          }
+
+          if (rule.name === "StudentSection") {
+            if (/\/[^?#]*studentsection(?:[/?#]|$)/i.test(candidate)) {
+              return { name: rule.name, lines: rule.lines, source: "url" };
+            }
+            continue;
+          }
+          if (rule.name === "Duolingo Chess") {
+            if (/^(?:www\.)?duolingo\.com$/i.test(hostname) &&
+                /\/[^?#]*chess(?:[/?#]|$)/i.test(candidate)) {
+              return { name: rule.name, lines: rule.lines, source: "url" };
+            }
+            continue;
+          }
+          // Match against the hostname, not a random substring in the OCR.
+          const hostOnlyRule = rule.pattern;
+          if (hostOnlyRule.test(hostname)) {
+            return { name: rule.name, lines: rule.lines, source: "url" };
+          }
+        }
+      }
+      return null;
+    }
+
+    function getNextScreenSaying(match) {
+      let bag = screenSayingBags.get(match.name);
+      if (!bag || bag.length === 0) {
+        bag = (match.lines || [match.name + "! I recognize that website."]).slice();
+        for (let i = bag.length - 1; i > 0; i--) {
+          const j = Math.floor(Math.random() * (i + 1));
+          [bag[i], bag[j]] = [bag[j], bag[i]];
+        }
+        const previous = screenLastSaying.get(match.name);
+        if (bag.length > 1 && bag[bag.length - 1] === previous) {
+          [bag[0], bag[bag.length - 1]] = [bag[bag.length - 1], bag[0]];
+        }
+        screenSayingBags.set(match.name, bag);
+      }
+      const saying = bag.pop();
+      screenLastSaying.set(match.name, saying);
+      return saying;
+    }
+
+    async function getOcrWorker() {
+      if (!ocrWorkerPromise) {
+        ocrWorkerPromise = (async () => {
+          // Prefer the ESM build, but Tesseract's CDN bundle can expose its API
+          // under default rather than as a named export in some browsers/CDN builds.
+          let createWorker = null;
+          try {
+            const mod = await import("https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.esm.min.js");
+            createWorker = mod.createWorker
+              || mod.default?.createWorker
+              || (typeof mod.default === "function" ? mod.default : null);
+          } catch (importError) {
+            console.warn("Tesseract ESM import failed; trying browser bundle.", importError);
+          }
+
+          // Fallback to the UMD browser build, which publishes window.Tesseract.
+          if (typeof createWorker !== "function") {
+            if (!window.Tesseract?.createWorker) {
+              await new Promise((resolve, reject) => {
+                const existing = document.querySelector('script[data-clippy-tesseract="true"]');
+                if (existing) {
+                  existing.addEventListener("load", resolve, { once: true });
+                  existing.addEventListener("error", () => reject(new Error("Could not load the OCR library")), { once: true });
+                  if (window.Tesseract?.createWorker) resolve();
+                  return;
+                }
+                const script = document.createElement("script");
+                script.src = "https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js";
+                script.async = true;
+                script.dataset.clippyTesseract = "true";
+                script.onload = resolve;
+                script.onerror = () => reject(new Error("Could not load the OCR library from the CDN"));
+                document.head.appendChild(script);
+              });
+            }
+            createWorker = window.Tesseract?.createWorker;
+          }
+
+          if (typeof createWorker !== "function") {
+            throw new Error("OCR library loaded, but createWorker was not available");
+          }
+          return await createWorker("eng");
+        })().catch(error => {
+          // Allow a later scan to retry if the CDN had a temporary failure.
+          ocrWorkerPromise = null;
+          throw error;
+        });
+      }
+      return await ocrWorkerPromise;
+    }
+
+    function flushPendingScreenSpeech() {
+      // A question gets the floor for its full 15-second answer window.
+      // Do not interrupt it with website commentary, even if speech was queued.
+      if (Date.now() - lastQuestionAt < QUESTION_TIMEOUT_MS) return;
+      if (!pendingScreenLine || isTalking || !screenStream || clippyLeft || isLeaving) return;
+      // Screen announcements obey the same three-second pause as random chatter.
+      if (Date.now() < speechQuietUntil) {
+        if (screenSpeechCooldownTimer) clearTimeout(screenSpeechCooldownTimer);
+        screenSpeechCooldownTimer = setTimeout(() => {
+          screenSpeechCooldownTimer = null;
+          flushPendingScreenSpeech();
+        }, speechQuietUntil - Date.now());
+        return;
+      }
+      const line = pendingScreenLine;
+      const name = pendingScreenApp;
+      pendingScreenLine = "";
+      pendingScreenApp = "";
+      sayLine(line);
+      statusEl.textContent = "Clippy noticed the " + name + " website link!";
+    }
+
+    function stopScreenSharing(showStatus = true) {
+      if (screenScanTimer) clearInterval(screenScanTimer);
+      screenScanTimer = null;
+      if (screenStream) screenStream.getTracks().forEach(track => track.stop());
+      screenStream = null;
+      screenVideo.pause();
+      screenVideo.srcObject = null;
+      screenShareBtn.disabled = false;
+      stopScreenBtn.disabled = true;
+      lastRecognizedApp = "";
+      lastAnnouncedScreenApp = "";
+      screenMatchConfirmations = 0;
+      screenUnknownConfirmations = 0;
+      pendingScreenApp = "";
+      pendingScreenLine = "";
+      if (screenSpeechCooldownTimer) clearTimeout(screenSpeechCooldownTimer);
+      screenSpeechCooldownTimer = null;
+      screenScanInProgress = false;
+      if (showStatus) statusEl.textContent = "Screen sharing stopped.";
+    }
+
+    async function scanSharedScreen() {
+      if (!screenStream || screenScanInProgress || screenVideo.readyState < 2 || !screenVideo.videoWidth || clippyLeft || isLeaving) return;
+      screenScanInProgress = true;
+      try {
+        // Chrome/Edge maximized layout: capture the full toolbar band, since
+        // browser chrome height varies with display scaling and window size.
+        // The strict hostname parser below prevents tab/page text from being
+        // mistaken for a supported website.
+        const sourceW = screenVideo.videoWidth;
+        const sourceH = screenVideo.videoHeight;
+        const cropX = Math.round(sourceW * 0.025);
+        const cropY = Math.round(sourceH * 0.025);
+        const cropW = Math.max(1, Math.round(sourceW * 0.95));
+        const cropH = Math.max(1, Math.round(sourceH * 0.105));
+        const scale = Math.min(7, 6500 / cropW);
+        const addressCanvas = document.createElement("canvas");
+        addressCanvas.width = Math.max(1, Math.round(cropW * scale));
+        addressCanvas.height = Math.max(1, Math.round(cropH * scale));
+        const ctx = addressCanvas.getContext("2d", { willReadFrequently: true });
+        ctx.imageSmoothingEnabled = true;
+        ctx.imageSmoothingQuality = "high";
+        ctx.drawImage(
+          screenVideo,
+          cropX, cropY, cropW, cropH,
+          0, 0, addressCanvas.width, addressCanvas.height
+        );
+
+        const worker = await getOcrWorker();
+        if (typeof worker.setParameters === "function") {
+          try {
+            await worker.setParameters({
+              tessedit_pageseg_mode: "11",
+              preserve_interword_spaces: "1",
+              user_defined_dpi: "400",
+              tessedit_char_whitelist: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.-/:?&=%_~#"
+            });
+          } catch {}
+        }
+        const result = await worker.recognize(addressCanvas);
+        const addressText = result?.data?.text || "";
+        const match = getVisibleUrlMatch(addressText);
+
+        if (match) {
+          screenUnknownConfirmations = 0;
+          // A website gets one announcement when Clippy detects a change to it.
+          // Staying on the same recognized site never causes repeated chatter.
+          if (Date.now() - lastQuestionAt < QUESTION_TIMEOUT_MS) {
+            pendingScreenLine = "";
+            pendingScreenApp = "";
+            if (lastRecognizedApp !== match.name) lastAnnouncedScreenApp = "";
+            lastRecognizedApp = match.name;
+            screenMatchConfirmations = 2;
+            return;
+          }
+
+          if (lastRecognizedApp !== match.name) {
+            lastRecognizedApp = match.name;
+            lastAnnouncedScreenApp = "";
+            screenMatchConfirmations = 1;
+            return;
+          }
+
+          screenMatchConfirmations++;
+          // Latch the announcement for this visit BEFORE queuing speech.
+          // This prevents another line being queued while Clippy is still talking.
+          if (screenMatchConfirmations >= 2 && lastAnnouncedScreenApp !== match.name && !pendingScreenLine) {
+            lastAnnouncedScreenApp = match.name;
+            pendingScreenApp = match.name;
+            pendingScreenLine = getNextScreenSaying(match);
+            flushPendingScreenSpeech();
+          }
+        } else {
+          // Require two consecutive scans without a supported URL before
+          // treating the current tab as a different/unknown site. This avoids
+          // accidental re-announcements from a single blurry OCR frame.
+          screenUnknownConfirmations++;
+          if (screenUnknownConfirmations >= 2) {
+            lastRecognizedApp = "";
+            lastAnnouncedScreenApp = "";
+            screenMatchConfirmations = 0;
+          }
+        }
+      } catch (err) {
+      } finally {
+        screenScanInProgress = false;
+      }
+    }
+
+    screenShareBtn.addEventListener("click", async () => {
+      if (!navigator.mediaDevices?.getDisplayMedia) {
+        statusEl.textContent = "Screen sharing needs a supported browser and a secure page (HTTPS or localhost).";
+        return;
+      }
+      try {
+        screenStream = await navigator.mediaDevices.getDisplayMedia({
+          video: { frameRate: 1 }, audio: false
+        });
+        screenVideo.srcObject = screenStream;
+        lastRecognizedApp = "";
+        lastAnnouncedScreenApp = "";
+        screenMatchConfirmations = 0;
+        screenUnknownConfirmations = 0;
+        await screenVideo.play();
+        screenShareBtn.disabled = true;
+        stopScreenBtn.disabled = false;
+        statusEl.textContent = "Screen sharing is on.";
+        screenStream.getVideoTracks()[0].addEventListener("ended", () => stopScreenSharing());
+        if (screenVideo.readyState < 2) {
+          await new Promise(resolve => {
+            const done = () => resolve();
+            screenVideo.addEventListener("loadeddata", done, { once: true });
+            setTimeout(done, 2500);
+          });
+        }
+        await scanSharedScreen();
+        screenScanTimer = setInterval(scanSharedScreen, 4500);
+      } catch (err) {
+        stopScreenSharing(false);
+        statusEl.textContent = err?.name === "NotAllowedError"
+          ? "Screen sharing was cancelled. Nothing is being viewed."
+          : "Could not start screen sharing. Please try again.";
+      }
+    });
+    stopScreenBtn.addEventListener("click", () => stopScreenSharing());
+
+    pipBtn.addEventListener("click", async () => {
+      if (pip) { pip.close(); return; }
+      if (!("documentPictureInPicture" in window)) {
+        statusEl.textContent = "Pop-out requires Chrome or Edge.";
+        return;
+      }
+      try {
+        const laptop = laptopModeToggle.checked;
+        const pipZoom = laptop ? 0.68 : 1;
+        const w = await documentPictureInPicture.requestWindow({ width: laptop ? 390 : 570, height: laptop ? 430 : 590 });
+        pip = w;
+        pos = { x: 100, y: 140 };
+        document.querySelectorAll("style, link[rel='stylesheet']").forEach((s) => w.document.head.appendChild(s.cloneNode(true)));
+        Object.assign(w.document.body.style, { background: "#008080", margin: "0", overflow: "hidden", zoom: String(pipZoom) });
+        nodes.forEach((el) => w.document.body.appendChild(el));
+        w.document.body.appendChild(panelEl);
+
+        // The body zoom scales CSS pixels visually. Compensate the controller's
+        // width so it reaches the actual window edge instead of shrinking early.
+        const setPipPanelWidth = () => {
+          panelEl.style.left = "12px";
+          panelEl.style.right = "auto";
+          panelEl.style.width = laptop
+            ? "min(540px, calc(147.058824vw - 24px))"
+            : "min(540px, calc(100vw - 24px))";
+        };
+        setPipPanelWidth();
+        lockPip();
+
+        // Keep character position and drag coordinates in unzoomed CSS pixels,
+        // while clamping against the real visible Picture-in-Picture edges.
+        const clampPipPosition = () => {
+          const maxX = Math.max(0, w.innerWidth / pipZoom - 124);
+          const maxY = Math.max(0, w.innerHeight / pipZoom - 250);
+          pos.x = Math.min(pos.x, maxX);
+          pos.y = Math.min(pos.y, maxY);
+          setPipPanelWidth();
+          requestAnimationFrame(lockPip);
+        };
+        w.addEventListener("resize", clampPipPosition);
+
+        const { sprite } = getEls();
+        if (sprite) {
+          sprite.style.cursor = "grab";
+          let drag = false, moved = false, ox = 0, oy = 0;
+          sprite.addEventListener("mousedown", (e) => {
+            if (!pip || clippyLeft) return;
+            e.stopPropagation();
+            drag = true;
+            moved = false;
+            const r = sprite.getBoundingClientRect();
+            // Mouse coordinates and the bounding rect are visually zoomed;
+            // convert the grab offset back into the body's CSS-pixel space.
+            ox = (e.clientX - r.left) / pipZoom;
+            oy = (e.clientY - r.top) / pipZoom;
+          }, true);
+          w.document.addEventListener("mousemove", (e) => {
+            if (!drag || !pip || clippyLeft) return;
+            moved = true;
+            pos.x = Math.max(0, Math.min(w.innerWidth / pipZoom - 124, e.clientX / pipZoom - ox));
+            pos.y = Math.max(0, Math.min(w.innerHeight / pipZoom - 250, e.clientY / pipZoom - oy));
+            lockPip();
+          });
+          w.document.addEventListener("mouseup", () => {
+            if (!drag || !pip || clippyLeft) return;
+            if (!moved) handleClippyClick();
+            drag = false;
+          });
+        }
+
+        pipBtn.textContent = "↩ Dock";
+        if (!clippyLeft) {
+          sayLine("Both of us are now floating on top!", !audioPlayer.paused ? "HEADPHONES" : "Greeting");
+        }
+        statusEl.textContent = "Floating! Keep the main tab open.";
+
+        w.addEventListener("pagehide", () => {
+          clearInterval(timer);
+          timer = null;
+          pip = null;
+          pos = { x: 140, y: 180 };
+          nodes.forEach((el) => document.body.appendChild(el));
+          document.body.appendChild(panelEl);
+          pipBtn.textContent = "📌 On Top";
+
+          if (!clippyLeft) {
+            forceVisibleOnScreen();
+            agent.show();
+            if (typeof agent.reposition === "function") agent.reposition();
+
+            statusEl.textContent = "Returned to main tab.";
+          }
+        });
+      } catch (err) {
+        statusEl.textContent = "Pop-out blocked: " + err.message;
+      }
+    });
+
+    window.addEventListener("beforeunload", () => stopScreenSharing(false));
+    start();
+  </script>
+</body>
+</html>
