@@ -846,9 +846,9 @@
       let workerBlobUrl = "";
       let settled = false;
 
-      return await new Promise(async (resolve, reject) => {
+      return await new Promise((resolve, reject) => {
         const timeout = setTimeout(() => {
-          fail("Stockfish did not finish starting. The files were fetched, but the engine did not become ready. Check the browser console for a Stockfish initialization error.");
+          fail("Stockfish did not finish starting. Check that both Stockfish files are published in your GitHub Pages repository and that the browser console has no worker or WASM errors.");
         }, 30000);
 
         const fail = (message) => {
@@ -867,42 +867,23 @@
             return;
           }
 
-          // Fetch WASM in the page context. A Blob worker created by a
-          // bookmarklet can have a different/opaque origin, so fetching
-          // GitHub Pages from inside that worker can fail even when the
-          // same fetch succeeds in the page's console.
-          const wasmResponse = await fetch(stockfishWasmUrl, { cache: "force-cache" });
-          if (!wasmResponse.ok) {
-            throw new Error("WASM request returned HTTP " + wasmResponse.status);
-          }
-          const wasmBytes = await wasmResponse.arrayBuffer();
-          if (!wasmBytes.byteLength) {
-            throw new Error("The WASM file was downloaded but was empty.");
-          }
-
+          // Stockfish 19 reads its WASM URL from self.location.hash and
+          // performs the WASM fetch from inside its worker. Pass that URL
+          // in the Blob worker's fragment before importing Stockfish.
           const workerBootstrap = `
-            self.addEventListener("message", function initializeStockfish(event) {
-              const data = event.data;
-              if (!data || data.type !== "CLIPPY_STOCKFISH_INIT") return;
-              self.removeEventListener("message", initializeStockfish);
-              try {
-                self.Module = {
-                  wasmBinary: new Uint8Array(data.wasmBytes),
-                  locateFile: function (path) {
-                    return path.endsWith(".wasm") ? ${JSON.stringify(stockfishWasmUrl)} : path;
-                  }
-                };
-                importScripts(${JSON.stringify(stockfishJsUrl)});
-                self.dispatchEvent(new MessageEvent("message", { data: "uci" }));
-              } catch (error) {
-                self.postMessage("CLIPPY_STOCKFISH_LOAD_ERROR: " + (error && error.message ? error.message : String(error)));
-              }
-            });
+            try {
+              importScripts(${JSON.stringify(stockfishJsUrl)});
+            } catch (error) {
+              self.postMessage("CLIPPY_STOCKFISH_LOAD_ERROR: " + (error && error.message ? error.message : String(error)));
+            }
           `;
 
           const workerBlob = new Blob([workerBootstrap], { type: "application/javascript" });
           workerBlobUrl = URL.createObjectURL(workerBlob);
-          worker = new Worker(workerBlobUrl, { name: "ClippyChessEngine" });
+          worker = new Worker(
+            workerBlobUrl + "#" + encodeURIComponent(stockfishWasmUrl),
+            { name: "ClippyChessEngine" }
+          );
 
           worker.addEventListener("error", (event) => {
             const detail = event?.message ? " (" + event.message + ")" : "";
@@ -953,9 +934,8 @@
             }
           });
 
-          // Transfer the already-fetched bytes into the worker. No second
-          // network request for the WASM file is needed inside the worker.
-          worker.postMessage({ type: "CLIPPY_STOCKFISH_INIT", wasmBytes }, [wasmBytes]);
+          // Listeners are ready before starting the UCI handshake.
+          worker.postMessage("uci");
         } catch (error) {
           fail(error?.message || "The browser could not load the Stockfish files from GitHub Pages.");
         }
