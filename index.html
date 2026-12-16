@@ -862,32 +862,44 @@
             return;
           }
 
-          // Try two independent public package CDNs. The selected base is
-          // also used for Stockfish's matching WASM file.
+          // Test BOTH files on each source before selecting it. The old loader
+          // only tested the JavaScript file, so it could select a CDN whose
+          // matching WASM file was blocked or unavailable.
           const workerBootstrap = `
+            (async function loadStockfish() {
             const STOCKFISH_BASES = [
-              "https://unpkg.com/stockfish@19.0.2/bin/",
               "https://cdn.jsdelivr.net/npm/stockfish@19.0.2/bin/",
+              "https://unpkg.com/stockfish@19.0.2/bin/",
               "https://github.com/nmrugg/stockfish.js/releases/download/v19.0.2/"
             ];
-            let STOCKFISH_BASE = STOCKFISH_BASES[0];
-            self.Module = {
-              locateFile: (path) => STOCKFISH_BASE + path
-            };
+            const WASM_FILE = "stockfish-19-lite-single.wasm";
+            const JS_FILE = "stockfish-19-lite-single.js";
             let stockfishLoadError = null;
+            let stockfishLoaded = false;
             for (const base of STOCKFISH_BASES) {
               try {
-                STOCKFISH_BASE = base;
-                importScripts(base + "stockfish-19-lite-single.js");
-                stockfishLoadError = null;
+                const wasmResponse = await fetch(base + WASM_FILE, { cache: "force-cache" });
+                if (!wasmResponse.ok) {
+                  throw new Error("WASM request returned HTTP " + wasmResponse.status);
+                }
+                const wasmBinary = await wasmResponse.arrayBuffer();
+                self.Module = {
+                  wasmBinary,
+                  locateFile: (path) => base + path
+                };
+                importScripts(base + JS_FILE);
+                stockfishLoaded = true;
                 break;
               } catch (error) {
                 stockfishLoadError = error;
               }
             }
-            if (stockfishLoadError) {
-              throw new Error("Stockfish could not load from any online source: " + stockfishLoadError.message);
+            if (!stockfishLoaded) {
+              throw new Error("Stockfish could not load its JavaScript and matching WASM files from any source: " + (stockfishLoadError?.message || "unknown network error"));
             }
+            })().catch((error) => {
+              setTimeout(() => { throw error; }, 0);
+            });
           `;
           const workerBlob = new Blob([workerBootstrap], { type: "text/javascript" });
           workerBlobUrl = URL.createObjectURL(workerBlob);
