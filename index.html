@@ -844,7 +844,7 @@
         let workerBlobUrl = "";
         let settled = false;
         const timeout = setTimeout(() => {
-          fail("Stockfish could not finish loading from the Clippy website. Check your internet connection and make sure both Stockfish files are still in the GitHub repository, then try again.");
+          fail("Stockfish could not finish loading from GitHub Pages. Check that both Stockfish files are in the repository root and that GitHub Pages has finished deploying, then try again.");
         }, 30000);
         const fail = (message) => {
           if (settled) return;
@@ -861,50 +861,16 @@
             return;
           }
 
-          // Load BOTH Stockfish files directly from this Clippy website.
-          // The worker is a Blob, so its own location is a blob: URL.
-          // Resolve the page's directory here and embed that URL in the worker.
-          const workerBootstrap = `
-            (async function loadStockfish() {
-            const STOCKFISH_BASES = [
-              "https://prestoooon67.github.io/clippy97/"
-            ];
-            const WASM_FILE = "stockfish-19-lite-single.wasm";
-            const JS_FILE = "stockfish-19-lite-single.js";
-            let stockfishLoadError = null;
-            let stockfishLoaded = false;
-            for (const base of STOCKFISH_BASES) {
-              try {
-                const wasmResponse = await fetch(base + WASM_FILE, { cache: "force-cache" });
-                if (!wasmResponse.ok) {
-                  throw new Error("WASM request returned HTTP " + wasmResponse.status);
-                }
-                const wasmBinary = await wasmResponse.arrayBuffer();
-                self.Module = {
-                  wasmBinary,
-                  locateFile: (path) => base + path
-                };
-                importScripts(base + JS_FILE);
-                stockfishLoaded = true;
-                break;
-              } catch (error) {
-                stockfishLoadError = error;
-              }
-            }
-            if (!stockfishLoaded) {
-              throw new Error("Stockfish could not load its JavaScript and matching WASM files from the Clippy website: " + (stockfishLoadError?.message || "unknown network error"));
-            }
-            })().catch((error) => {
-              setTimeout(() => { throw error; }, 0);
-            });
-          `;
-          const workerBlob = new Blob([workerBootstrap], { type: "text/javascript" });
-          workerBlobUrl = URL.createObjectURL(workerBlob);
-          worker = new Worker(workerBlobUrl, { name: "ClippyChessEngine" });
+          // Start Stockfish from its real GitHub Pages URL, not a Blob URL.
+          // Stockfish resolves its matching .wasm file beside this worker script.
+          worker = new Worker(
+            "https://prestoooon67.github.io/clippy97/stockfish-19-lite-single.js",
+            { name: "ClippyChessEngine" }
+          );
 
           worker.addEventListener("error", (event) => {
             const detail = event?.message ? " (" + event.message + ")" : "";
-            fail("The Stockfish worker could not start" + detail + ". Check that the browser allows Blob workers and can access the Stockfish files on the Clippy website.");
+            fail("The Stockfish worker could not start" + detail + ". Check that the browser can access the Stockfish JavaScript and its matching WASM file on GitHub Pages.");
           });
           worker.addEventListener("messageerror", () => {
             fail("The Stockfish worker sent a message the browser could not read.");
