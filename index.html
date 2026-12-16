@@ -865,11 +865,11 @@
             return;
           }
 
-          // Stockfish 19 reads the WASM URL from its own worker location hash.
-          // Load its worker script directly so self.location.hash is the real
-          // Stockfish URL (a Blob/importScripts wrapper can lose that fragment).
-          const workerUrl = stockfishJsUrl + "#" + encodeURIComponent(stockfishWasmUrl);
-          worker = new Worker(workerUrl, { name: "ClippyChessEngine" });
+          // Stockfish.js's browser build expects its matching WASM file beside
+          // the worker script. Its own loader derives the .wasm URL from the
+          // worker script URL, so do not override that URL with a fragment.
+          // This is the upstream-documented browser loading pattern.
+          worker = new Worker(stockfishJsUrl, { name: "ClippyChessEngine" });
 
           worker.addEventListener("error", (event) => {
             const detail = event?.message ? " (" + event.message + ")" : "";
